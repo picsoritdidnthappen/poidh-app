@@ -4,6 +4,7 @@ import RecentPayouts from '@/components/feed/RecentPayouts';
 import { makeQueryClient } from '@/trpc/query-client';
 import { HydrateClient, trpc } from '@/trpc/server';
 import { LATEST_CLAIMS_LIMIT, RECENT_PAYOUTS_LIMIT } from '@/utils/constants';
+import WelcomeToPoidh from '@/components/feed/WelcomeToPoidh';
 
 // The heading and rails live in a layout because a tab or sort change only
 // rerenders the page, so it doesn't load them again
@@ -30,6 +31,7 @@ export default async function HomeLayout({
   return (
     <>
       <HomeHeading />
+      <WelcomeToPoidh />
       <HydrateClient queryClient={queryClient}>
         <LatestClaimImages />
         <RecentPayouts />
