@@ -4,6 +4,8 @@ import { trpc } from '@/trpc/client';
 import Image from 'next/image';
 import PatternAvatar from '@/components/global/PatternAvatar';
 
+const IDENTITY_CACHE_TTL = 60 * 60 * 1000;
+
 export default function DisplayAddress({
   address,
   showPfpIfExists = true,
@@ -19,15 +21,44 @@ export default function DisplayAddress({
   pfpSize?: number;
   linkToProfile?: boolean;
 }) {
-  const userQuery = trpc.neynar.usersData.useQuery({
-    addresses: [address],
-  });
-
-  const humanReadableName = trpc.web3.fetchHumanReadableName.useQuery({
-    address,
-  });
+  const userQuery = trpc.neynar.usersData.useQuery(
+    {
+      addresses: [address],
+    },
+    {
+      staleTime: IDENTITY_CACHE_TTL,
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+    }
+  );
 
   const user = userQuery.data?.[0];
+
+  /*
+   * Farcaster usernames have display priority over blockchain
+   * names. Wait for the Farcaster lookup to finish before
+   * spending RPC compute units on blockchain name resolution.
+   *
+   * If the Farcaster lookup fails, still allow blockchain
+   * name resolution as a fallback.
+   */
+  const shouldResolveBlockchainName =
+    (userQuery.isSuccess || userQuery.isError) &&
+    !user?.farcasterTag;
+
+  const humanReadableName =
+    trpc.web3.fetchHumanReadableName.useQuery(
+      {
+        address: address.toLowerCase(),
+      },
+      {
+        enabled: shouldResolveBlockchainName,
+        staleTime: IDENTITY_CACHE_TTL,
+        refetchOnWindowFocus: false,
+        refetchOnReconnect: false,
+        retry: false,
+      }
+    );
 
   /*
    * We cannot know which identity to display until:
@@ -38,9 +69,13 @@ export default function DisplayAddress({
    *
    * Showing a skeleton here prevents the UI from briefly flashing
    * an abbreviated 0x address before the real name is available.
+   *
+   * Disabled blockchain queries must not keep the skeleton visible.
    */
   const identityIsLoading =
-    userQuery.isLoading || (!user?.farcasterTag && humanReadableName.isLoading);
+    userQuery.isLoading ||
+    (shouldResolveBlockchainName &&
+      humanReadableName.isLoading);
 
   const displayName = user?.farcasterTag
     ? user.farcasterTag

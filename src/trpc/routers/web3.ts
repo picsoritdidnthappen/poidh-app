@@ -7,6 +7,74 @@ import abi from '@/constant/abi/abi';
 import { getChainById } from '@/utils/config';
 import { ChainId } from '@/utils/types';
 
+const POSITIVE_NAME_CACHE_TTL = 10 * 24 * 60 * 60 * 1000;
+const NEGATIVE_NAME_CACHE_TTL = 24 * 60 * 60 * 1000;
+const MAX_NEGATIVE_CACHE_ENTRIES = 20_000;
+
+type NameService = 'gwei' | 'wei' | 'ens' | 'degen';
+
+/*
+ * Cache unsuccessful name lookups so wallets without registered
+ * names do not repeatedly generate unnecessary RPC requests.
+ *
+ * This cache is local to the current server instance.
+ */
+const negativeNameCache = new Map<string, number>();
+
+/*
+ * Deduplicate concurrent identity-resolution requests for the
+ * same wallet, including database queries and RPC requests.
+ */
+const pendingNameLookups = new Map<string, Promise<string | null>>();
+
+async function lookupName(
+  service: NameService,
+  address: string,
+  resolve: () => Promise<string | null>
+): Promise<string | null> {
+  const key = `${service}:${address}`;
+  const expiresAt = negativeNameCache.get(key);
+
+  if (expiresAt !== undefined) {
+    if (expiresAt > Date.now()) {
+      return null;
+    }
+
+    negativeNameCache.delete(key);
+  }
+
+  /*
+   * RPC errors intentionally propagate to the caller.
+   * A failed RPC request must not be treated as confirmation
+   * that a wallet has no registered name.
+   */
+  const name = await resolve();
+
+  if (name) {
+    negativeNameCache.delete(key);
+    return name;
+  }
+
+  /*
+   * Bound memory consumption by evicting the oldest entry
+   * when the cache reaches its maximum size.
+   */
+  if (negativeNameCache.size >= MAX_NEGATIVE_CACHE_ENTRIES) {
+    const oldestKey = negativeNameCache.keys().next().value;
+
+    if (oldestKey !== undefined) {
+      negativeNameCache.delete(oldestKey);
+    }
+  }
+
+  negativeNameCache.set(
+    key,
+    Date.now() + NEGATIVE_NAME_CACHE_TTL
+  );
+
+  return null;
+}
+
 export const web3Router = {
   fetchPrice: baseProcedure
     .input(
@@ -69,30 +137,94 @@ export async function getEverHadExternalContributor({
   }
 }
 
-export async function getHumanReadableName(address: string) {
-  const tenDays = 10 * 24 * 60 * 60 * 1000;
-  const tenDaysAgo = new Date(Date.now() - tenDays);
+export async function getHumanReadableName(
+  address: string
+): Promise<string | null> {
+  /*
+   * Reject invalid addresses before making database or RPC requests.
+   */
+  if (!/^0x[a-fA-F0-9]{40}$/.test(address)) {
+    return null;
+  }
+
+  const normalizedAddress = address.toLowerCase() as `0x${string}`;
+
+  /*
+   * Reuse an existing resolution request if another component,
+   * API endpoint or page is already resolving this wallet.
+   */
+  const pending = pendingNameLookups.get(normalizedAddress);
+
+  if (pending) {
+    return pending;
+  }
+
+  const request = resolveHumanReadableName(normalizedAddress).finally(
+    () => {
+      pendingNameLookups.delete(normalizedAddress);
+    }
+  );
+
+  pendingNameLookups.set(normalizedAddress, request);
+
+  return request;
+}
+
+async function resolveHumanReadableName(
+  address: `0x${string}`
+): Promise<string | null> {
+  const tenDaysAgo = new Date(
+    Date.now() - POSITIVE_NAME_CACHE_TTL
+  );
+
   const user = await prisma.usersExtra.findFirst({
     where: {
-      address: address.toLowerCase(),
+      address,
     },
   });
 
+  /*
+   * Emergency RPC consumption control.
+   *
+   * When enabled, continue displaying previously cached names
+   * without making any live name-resolution RPC requests.
+   *
+   * This does not disable Ethereum Mainnet or affect other
+   * blockchain functionality.
+   */
+  if (process.env.DISABLE_LIVE_NAME_RESOLUTION === 'true') {
+    return (
+      user?.gwei ||
+      user?.wei ||
+      user?.ens ||
+      user?.degenName ||
+      null
+    );
+  }
+
+  /*
+   * 1. Resolve .gwei name.
+   */
   if (!user || !user.gwei || user.lastUpdated < tenDaysAgo) {
     try {
-      const gweiName = await mainnetPublicClient.readContract({
-        abi: GWEINAMESABI,
-        address: '0x9D51D507BC7264d4fE8Ad1cf7Fe191933A0a81d6',
-        functionName: 'reverseResolve',
-        args: [address as `0x${string}`],
-      });
+      const gweiName = await lookupName('gwei', address, () =>
+        mainnetPublicClient.readContract({
+          abi: GWEINAMESABI,
+          address: '0x9D51D507BC7264d4fE8Ad1cf7Fe191933A0a81d6',
+          functionName: 'reverseResolve',
+          args: [address],
+        })
+      );
 
       if (gweiName) {
         await prisma.usersExtra.upsert({
-          where: { address: address.toLowerCase() },
-          update: { gwei: gweiName, lastUpdated: new Date() },
+          where: { address },
+          update: {
+            gwei: gweiName,
+            lastUpdated: new Date(),
+          },
           create: {
-            address: address.toLowerCase(),
+            address,
             gwei: gweiName,
             lastUpdated: new Date(),
           },
@@ -100,28 +232,38 @@ export async function getHumanReadableName(address: string) {
 
         return gweiName;
       }
-    } catch {}
+    } catch {
+      // Preserve existing cached names during RPC failures.
+    }
   }
 
   if (user?.gwei) {
     return user.gwei;
   }
 
+  /*
+   * 2. Resolve .wei name.
+   */
   if (!user || !user.wei || user.lastUpdated < tenDaysAgo) {
     try {
-      const weiName = await mainnetPublicClient.readContract({
-        abi: WEINAMESABI,
-        address: '0x0000000000696760E15f265e828DB644A0c242EB',
-        functionName: 'reverseResolve',
-        args: [address as `0x${string}`],
-      });
+      const weiName = await lookupName('wei', address, () =>
+        mainnetPublicClient.readContract({
+          abi: WEINAMESABI,
+          address: '0x0000000000696760E15f265e828DB644A0c242EB',
+          functionName: 'reverseResolve',
+          args: [address],
+        })
+      );
 
       if (weiName) {
         await prisma.usersExtra.upsert({
-          where: { address: address.toLowerCase() },
-          update: { wei: weiName, lastUpdated: new Date() },
+          where: { address },
+          update: {
+            wei: weiName,
+            lastUpdated: new Date(),
+          },
           create: {
-            address: address.toLowerCase(),
+            address,
             wei: weiName,
             lastUpdated: new Date(),
           },
@@ -129,25 +271,35 @@ export async function getHumanReadableName(address: string) {
 
         return weiName;
       }
-    } catch {}
+    } catch {
+      // Preserve existing cached names during RPC failures.
+    }
   }
 
   if (user?.wei) {
     return user.wei;
   }
 
+  /*
+   * 3. Resolve ENS name.
+   */
   if (!user || !user.ens || user.lastUpdated < tenDaysAgo) {
     try {
-      const ensName = await mainnetPublicClient.getEnsName({
-        address: address as `0x${string}`,
-      });
+      const ensName = await lookupName('ens', address, () =>
+        mainnetPublicClient.getEnsName({
+          address,
+        })
+      );
 
       if (ensName) {
         await prisma.usersExtra.upsert({
-          where: { address: address.toLowerCase() },
-          update: { ens: ensName, lastUpdated: new Date() },
+          where: { address },
+          update: {
+            ens: ensName,
+            lastUpdated: new Date(),
+          },
           create: {
-            address: address.toLowerCase(),
+            address,
             ens: ensName,
             lastUpdated: new Date(),
           },
@@ -155,31 +307,38 @@ export async function getHumanReadableName(address: string) {
 
         return ensName;
       }
-    } catch {}
+    } catch {
+      // Preserve existing cached names during RPC failures.
+    }
   }
 
   if (user?.ens) {
     return user.ens;
   }
 
+  /*
+   * 4. Resolve legacy .degen name.
+   */
   if (!user || !user.degenName || user.lastUpdated < tenDaysAgo) {
     try {
-      const degenName = await degenPublicClient.readContract({
-        abi: DEGENNAMERESABI,
-        address: '0x4087fb91A1fBdef05761C02714335D232a2Bf3a1',
-        functionName: 'defaultNames',
-        args: [address as `0x${string}`],
-      });
+      const degenName = await lookupName('degen', address, () =>
+        degenPublicClient.readContract({
+          abi: DEGENNAMERESABI,
+          address: '0x4087fb91A1fBdef05761C02714335D232a2Bf3a1',
+          functionName: 'defaultNames',
+          args: [address],
+        })
+      );
 
       if (degenName) {
         await prisma.usersExtra.upsert({
-          where: { address: address.toLowerCase() },
+          where: { address },
           update: {
             degenName: `${degenName}.degen`,
             lastUpdated: new Date(),
           },
           create: {
-            address: address.toLowerCase(),
+            address,
             degenName: `${degenName}.degen`,
             lastUpdated: new Date(),
           },
@@ -187,7 +346,9 @@ export async function getHumanReadableName(address: string) {
 
         return `${degenName}.degen`;
       }
-    } catch {}
+    } catch {
+      // Preserve existing cached names during RPC failures.
+    }
   }
 
   return user?.degenName ?? null;
