@@ -220,6 +220,13 @@
 .stepsList strong { font-size: 14px; line-height: 1.5; }
 .stepsList p span { font-size: 13px; line-height: 1.6; color: rgba(255,255,255,0.85); }
 
+/* Keep the docs action visible on laptops, even if the explanations scroll. */
+.payoutSteps { gap: 9px; margin: 14px 0 8px; }
+.payoutSteps > div { padding: 10px 12px; }
+.payoutSteps p span { line-height: 1.45; }
+.docsFooter { flex-shrink: 0; margin-top: 6px; }
+.docsFooter .primaryLink { min-height: 44px; padding: 8px 16px; }
+
 .navigation {
   display: flex;
   justify-content: space-between;
