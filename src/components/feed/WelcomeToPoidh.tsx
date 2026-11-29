@@ -247,10 +247,13 @@ export function PoidhIntroModal({ onClose }: { onClose: () => void }) {
           {step === 3 && (
             <section aria-label='getting paid'>
               <h2 id='poidh-walkthrough-title' className={styles.title}>getting paid.</h2>
+              <p className={styles.description}>
+                The reward is already held onchain, so once your claim wins, you don't have to chase anyone down for payment. Here's how it works.
+              </p>
               <div className={`${styles.stepsList} ${styles.payoutSteps}`}>
-                <div><span className={styles.stepEmoji}>🏅</span><p><strong>1. a winner is selected</strong><span>The bounty creator picks a claim. For solo bounties, they can accept it directly.</span></p></div>
-                <div><span className={styles.stepEmoji}>🗳️</span><p><strong>2. contributors vote (if applicable)</strong><span>Crowdfunded bounties have a 48-hour vote, weighted by contributions, to approve or reject the nomination.</span></p></div>
-                <div><span className={styles.stepEmoji}>💸</span><p><strong>3. the winner gets paid</strong><span>After approval, withdraw from your profile. A 2.5% protocol fee applies.</span></p></div>
+                <div><span className={styles.stepEmoji}>🏅</span><p><strong>1. a winner is selected</strong><span>The bounty creator reviews the claims and chooses a winner. If they're the only contributor, they can accept the claim right away.</span></p></div>
+                <div><span className={styles.stepEmoji}>🗳️</span><p><strong>2. contributors vote (if applicable)</strong><span>When multiple people fund a bounty, the creator nominates a claim and contributors have 48 hours to vote. Their votes are weighted by how much they contributed.</span></p></div>
+                <div><span className={styles.stepEmoji}>💸</span><p><strong>3. claim your payout</strong><span>Once the claim is accepted or the vote approves it, the winner can withdraw their ETH from their poidh profile. A 2.5% protocol fee applies.</span></p></div>
               </div>
             </section>
           )}
@@ -295,7 +298,7 @@ export function PoidhIntroModal({ onClose }: { onClose: () => void }) {
             {step === TOTAL_STEPS - 1 ? '✓' : '→'}
           </button>
         </nav>
-        <p className={styles.pageCount}>{step + 1} / {TOTAL_STEPS}<span className={styles.swipeHint}> · swipe to navigate</span></p>
+        <p className={styles.pageCount}>{step + 1} / {TOTAL_STEPS}</p>
       </div>
     </Dialog>
   );
