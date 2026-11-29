@@ -1,0 +1,244 @@
+.revisitRow {
+  width: 100%;
+  padding: 0 24px 6px;
+  display: flex;
+  justify-content: flex-end;
+}
+
+.revisit {
+  background: transparent;
+  border: 0;
+  color: inherit;
+  font-family: inherit;
+  font-size: 12px;
+  opacity: 0.75;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.revisit:hover,
+.revisit:focus-visible {
+  opacity: 1;
+}
+
+.paper {
+  width: min(560px, calc(100% - 24px));
+  max-height: calc(100dvh - 24px);
+  margin: 12px !important;
+  border-radius: 23px !important;
+  border: 1px solid rgba(209, 236, 255, 0.7);
+  background: linear-gradient(150deg, #347fcb 0%, #1d5992 100%) !important;
+  color: #fff !important;
+  font-family: 'GeistMono-Regular', monospace !important;
+  box-shadow: 0 24px 65px rgba(0, 0, 0, 0.5);
+  overflow-y: auto;
+}
+
+:global(html.dark) .paper {
+  background: linear-gradient(145deg, #153a5c, #0f263b) !important;
+  border-color: rgba(209, 236, 255, 0.35);
+}
+
+:global(html.cyber) .paper {
+  background: linear-gradient(145deg, #063928, #061f18) !important;
+  border-color: rgba(68, 224, 147, 0.65);
+}
+
+.inner {
+  padding: 26px;
+}
+
+.topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.eyebrow {
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.close {
+  display: grid;
+  place-items: center;
+  flex-shrink: 0;
+  width: 30px;
+  height: 30px;
+  background: rgba(255, 255, 255, 0.12);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  border-radius: 9px;
+  color: #fff;
+  cursor: pointer;
+  font-size: 23px;
+  line-height: 1;
+}
+
+.close:hover {
+  background: rgba(255, 255, 255, 0.23);
+}
+
+.title {
+  margin: 22px 0 14px;
+  color: #fff;
+  font-family: inherit;
+  font-size: clamp(25px, 5vw, 36px);
+  font-weight: 800;
+  line-height: 1.13;
+  letter-spacing: -0.04em;
+}
+
+.description {
+  margin: 0;
+  color: #fff;
+  font-size: 16px;
+  line-height: 1.65;
+}
+
+.reward {
+  color: #fff;
+  white-space: nowrap;
+  font-weight: 800;
+}
+
+.tagline {
+  margin: 13px 0 22px;
+  color: rgba(255, 255, 255, 0.85);
+  font-size: 14px;
+  line-height: 1.65;
+}
+
+.primary {
+  display: block;
+  width: 100%;
+  min-height: 52px;
+  border: 1px solid rgba(255, 255, 255, 0.34);
+  border-radius: 11px;
+  background: #f15e5f;
+  color: white;
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: filter 160ms ease, transform 160ms ease;
+}
+
+.primary:hover {
+  filter: brightness(1.08);
+}
+
+.primary:active {
+  transform: translateY(1px);
+}
+
+:global(html.cyber) .primary {
+  background: #36d57c;
+  color: #061f18;
+}
+
+.disclosure {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  margin-top: 17px;
+  padding: 8px;
+  color: #fff;
+  border: 0;
+  background: transparent;
+  font-family: inherit;
+  font-size: 14px;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.disclosure:hover {
+  color: #d1ecff;
+}
+
+.examples {
+  margin-top: 10px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.35);
+  padding-top: 17px;
+}
+
+.examplesCaption {
+  margin: 0 0 13px;
+  color: rgba(255, 255, 255, 0.76);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.examplesList {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.exampleLink {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-height: 46px;
+  padding: 9px 12px;
+  border-radius: 9px;
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  background: rgba(255, 255, 255, 0.08);
+  color: white;
+  text-decoration: none;
+  font-size: 13px;
+  line-height: 1.45;
+  transition: background-color 160ms ease;
+}
+
+.exampleLink:hover,
+.exampleLink:focus-visible {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.exampleEmoji {
+  font-size: 19px;
+  flex: 0 0 auto;
+}
+
+.arrow {
+  margin-left: auto;
+  flex: 0 0 auto;
+  opacity: 0.75;
+  font-size: 16px;
+}
+
+.relaunchHint {
+  margin: 17px 0 0;
+  padding-top: 14px;
+  border-top: 1px dashed rgba(255, 255, 255, 0.35);
+  color: rgba(255, 255, 255, 0.88);
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.relaunchHint strong {
+  color: #fff;
+}
+
+@media (max-width: 480px) {
+  .inner {
+    padding: 19px;
+  }
+
+  .revisitRow {
+    padding: 0 16px 5px;
+  }
+
+  .description {
+    font-size: 14px;
+  }
+}
