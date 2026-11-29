@@ -3,6 +3,9 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type TouchEvent } from 'react';
 import Link from 'next/link';
 import { Dialog } from '@mui/material';
+import { useAccount } from 'wagmi';
+import { useConnectModal } from '@rainbow-me/rainbowkit';
+import { toast } from 'react-toastify';
 import FormBounty from '@/components/bounty/FormBounty';
 import { trpc } from '@/trpc/client';
 import { chains } from '@/utils/config';
@@ -34,11 +37,53 @@ export function PoidhIntroModal({ onClose }: { onClose: () => void }) {
   const [step, setStep] = useState(0);
   const [examplesOpen, setExamplesOpen] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
+  const [awaitingWallet, setAwaitingWallet] = useState(false);
+  const connectWasOpen = useRef(false);
+  const account = useAccount();
+  const { openConnectModal, connectModalOpen } = useConnectModal();
   const touchStart = useRef<{ x: number; y: number } | null>(null);
 
   useEffect(() => {
     markIntroSeen();
   }, []);
+
+  // Launch the normal wallet picker before showing the creation form.
+  // Keep this component mounted while RainbowKit is open so it works from
+  // the header/menu as well as the homepage's first-visit introduction.
+  useEffect(() => {
+    if (!awaitingWallet) return;
+
+    if (connectModalOpen) {
+      connectWasOpen.current = true;
+      return;
+    }
+
+    if (account.isConnected) {
+      connectWasOpen.current = false;
+      setAwaitingWallet(false);
+      setCreateOpen(true);
+    } else if (connectWasOpen.current && !account.isConnecting) {
+      // The person closed the wallet selector without connecting.
+      connectWasOpen.current = false;
+      setAwaitingWallet(false);
+    }
+  }, [awaitingWallet, account.isConnected, account.isConnecting, connectModalOpen]);
+
+  function openBountyForm() {
+    if (account.isConnected) {
+      setCreateOpen(true);
+      return;
+    }
+
+    if (!openConnectModal) {
+      toast.error('Wallet connection is unavailable. Please try again.');
+      return;
+    }
+
+    connectWasOpen.current = false;
+    setAwaitingWallet(true);
+    openConnectModal();
+  }
 
   const priceQuery = trpc.web3.fetchPrice.useQuery(
     { currency: chains.base.currency },
@@ -101,7 +146,7 @@ export function PoidhIntroModal({ onClose }: { onClose: () => void }) {
 
   return (
     <Dialog
-      open
+      open={!awaitingWallet}
       onClose={onClose}
       onKeyDown={onKeyDown}
       maxWidth={false}
@@ -128,7 +173,7 @@ export function PoidhIntroModal({ onClose }: { onClose: () => void }) {
                 and let humans and AI agents compete to complete your task.
               </p>
               <p className={styles.tagline}>The winning claim earns the reward. Pics or it didn't happen.</p>
-              <button type='button' onClick={() => setCreateOpen(true)} className={styles.primary}>
+              <button type='button' onClick={openBountyForm} className={styles.primary}>
                 create your first bounty
               </button>
               <button
@@ -176,7 +221,7 @@ export function PoidhIntroModal({ onClose }: { onClose: () => void }) {
               <p className={styles.tagline}>
                 Prefer to fund it yourself? Choose a <strong>solo bounty</strong> instead.
               </p>
-              <button type='button' onClick={() => setCreateOpen(true)} className={styles.primary}>
+              <button type='button' onClick={openBountyForm} className={styles.primary}>
                 create a bounty
               </button>
             </section>
@@ -202,18 +247,22 @@ export function PoidhIntroModal({ onClose }: { onClose: () => void }) {
           {step === 3 && (
             <section aria-label='getting paid'>
               <h2 id='poidh-walkthrough-title' className={styles.title}>getting paid.</h2>
-              <div className={styles.stepsList}>
-                <div><span className={styles.stepEmoji}>🏅</span><p><strong>1. a winner is nominated</strong><span>The bounty creator selects the claim that best meets the requirements. With only one funder, they can accept it directly.</span></p></div>
-                <div><span className={styles.stepEmoji}>🗳️</span><p><strong>2. contributors vote (if applicable)</strong><span>When others funded the bounty, contributors have 48 hours to approve or reject the nomination. Voting power reflects how much each contributed.</span></p></div>
-                <div><span className={styles.stepEmoji}>💸</span><p><strong>3. the winner claims the reward</strong><span>Once approved, the winner connects their wallet and withdraws the payout from their profile, minus the 2.5% protocol fee.</span></p></div>
+              <div className={`${styles.stepsList} ${styles.payoutSteps}`}>
+                <div><span className={styles.stepEmoji}>🏅</span><p><strong>1. a winner is selected</strong><span>The bounty creator picks a claim. For solo bounties, they can accept it directly.</span></p></div>
+                <div><span className={styles.stepEmoji}>🗳️</span><p><strong>2. contributors vote (if applicable)</strong><span>Crowdfunded bounties have a 48-hour vote, weighted by contributions, to approve or reject the nomination.</span></p></div>
+                <div><span className={styles.stepEmoji}>💸</span><p><strong>3. the winner gets paid</strong><span>After approval, withdraw from your profile. A 2.5% protocol fee applies.</span></p></div>
               </div>
-              <p className={styles.tagline}>that's it. want to dig deeper?</p>
-              <a href='https://docs.poidh.xyz/' target='_blank' rel='noopener noreferrer' className={styles.primaryLink}>
-                read the poidh docs ↗
-              </a>
             </section>
           )}
         </div>
+
+        {step === 3 && (
+          <div className={styles.docsFooter}>
+            <a href='https://docs.poidh.xyz/' target='_blank' rel='noopener noreferrer' className={styles.primaryLink}>
+              read the poidh docs ↗
+            </a>
+          </div>
+        )}
 
         <nav className={styles.navigation} aria-label='walkthrough pages'>
           <button
