@@ -76,6 +76,7 @@ export default function ClaimItem({
   const [showConfirmSuccess, setShowConfirmSuccess] = useState(false);
   const [nominationHash, setNominationHash] = useState<`0x${string}` | null>(null);
   const [showNominationStatus, setShowNominationStatus] = useState(false);
+  const [returnToViewerOnCancel, setReturnToViewerOnCancel] = useState(false);
 
   const setLoading = useSetAtom(setLoadingAtom);
   const setPollingChainId = useSetAtom(pollingChainIdAtom);
@@ -281,6 +282,62 @@ export default function ClaimItem({
     },
   });
   
+  // Both the card and full-screen viewer use the same confirmation and
+  // transaction handlers. Close the viewer before presenting a confirmation
+  // to avoid competing dialog focus traps, then restore it on cancellation.
+  const chooseWinner = (fromViewer = false) => {
+    if (
+      !canPickWinner ||
+      mustUseVoteFlow.data === undefined ||
+      submitForVoteMutation.isPending ||
+      acceptClaimMutation.isPending
+    ) {
+      return;
+    }
+
+    setReturnToViewerOnCancel(fromViewer);
+    if (fromViewer) handleCloseCard();
+    if (mustUseVoteFlow.data) {
+      setShowVotingConfirm(true);
+    } else {
+      setShowAcceptConfirm(true);
+    }
+  };
+
+  const viewNominationStatus = (fromViewer = false) => {
+    setReturnToViewerOnCancel(fromViewer);
+    if (fromViewer) handleCloseCard();
+    setShowNominationStatus(true);
+  };
+
+  const closeConfirmation = () => {
+    setShowVotingConfirm(false);
+    setShowAcceptConfirm(false);
+    if (returnToViewerOnCancel) {
+      setReturnToViewerOnCancel(false);
+      handleOpenCard();
+    }
+  };
+
+  // Shared label for the bounty-page card and the full-screen claim viewer.
+  const winnerSelectionLabel = mustUseVoteFlow.data
+    ? '🏆 propose winner'
+    : '✅ accept';
+
+  const winnerAction =
+    nominationHash && !claim.isVotingOrAcceptedBounty
+      ? {
+          label: 'view nomination status',
+          onClick: () => viewNominationStatus(true),
+        }
+      : canPickWinner && mustUseVoteFlow.data !== undefined
+        ? {
+            label: winnerSelectionLabel,
+            disabled: submitForVoteMutation.isPending || acceptClaimMutation.isPending,
+            onClick: () => chooseWinner(true),
+          }
+        : undefined;
+
   const resolvedClaimImage =
     mediaError || !mediaUrl
       ? getGenerativePlaceholderImageUrl(placeholderSeed)
@@ -304,6 +361,7 @@ export default function ClaimItem({
         }}
         onClose={handleCloseCard}
         open={isCardOpen}
+        winnerAction={winnerAction}
       />
 
       {bounty.data && (
@@ -325,6 +383,10 @@ export default function ClaimItem({
         chainId={chain.id}
         onClose={(failed) => {
           setShowNominationStatus(false);
+          if (returnToViewerOnCancel) {
+            setReturnToViewerOnCancel(false);
+            handleOpenCard();
+          }
           if (failed) {
             setNominationHash(null);
             if (nominationStorageKey) {
@@ -340,9 +402,10 @@ export default function ClaimItem({
 
       <SubmitVotingConfirm
         isOpen={showVotingConfirm}
-        onClose={() => setShowVotingConfirm(false)}
+        onClose={closeConfirmation}
         imageUrl={resolvedClaimImage}
         onConfirm={() => {
+          setReturnToViewerOnCancel(false);
           if (!submitForVoteMutation.isPending && !nominationHash) {
             submitForVoteMutation.mutate();
           }
@@ -352,9 +415,11 @@ export default function ClaimItem({
 
       <AcceptClaimConfirm
         isOpen={showAcceptConfirm}
-        onClose={() => setShowAcceptConfirm(false)}
+        onClose={closeConfirmation}
         imageUrl={resolvedClaimImage}
         onConfirm={() => {
+          setReturnToViewerOnCancel(false);
+          if (acceptClaimMutation.isPending) return;
           acceptClaimMutation.mutate({
             claimId: BigInt(claim.id),
           });
@@ -368,7 +433,7 @@ export default function ClaimItem({
           {nominationHash && !claim.isVotingOrAcceptedBounty && (
             <button
               type='button'
-              onClick={() => setShowNominationStatus(true)}
+              onClick={() => viewNominationStatus()}
               className='cursor-pointer mt-5 text-white hover:bg-poidhRed bg-poidhRed bg-opacity-30 border border-poidhRed rounded-[8px] py-2 px-5'
             >
               view nomination status
@@ -376,17 +441,12 @@ export default function ClaimItem({
           )}
           {canPickWinner && mustUseVoteFlow.data !== undefined && (
             <button
+              type='button'
               className='cursor-pointer mt-5 text-white hover:bg-poidhRed bg-poidhRed bg-opacity-30 border border-poidhRed rounded-[8px] py-2 px-5 disabled:opacity-60 disabled:cursor-not-allowed'
-              disabled={submitForVoteMutation.isPending}
-              onClick={() => {
-                if (mustUseVoteFlow.data) {
-                  setShowVotingConfirm(true);
-                } else {
-                  setShowAcceptConfirm(true);
-                }
-              }}
+              disabled={submitForVoteMutation.isPending || acceptClaimMutation.isPending}
+              onClick={() => chooseWinner()}
             >
-              {mustUseVoteFlow.data ? 'propose winner' : 'accept'}
+              {winnerSelectionLabel}
             </button>
           )}
         </div>
