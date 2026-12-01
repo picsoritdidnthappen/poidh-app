@@ -545,6 +545,10 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
           )
           .replace(/^- Oddjob should be visible in the scene[^\n]*\n/m, '')
           .replace('on X (or another major platform)', 'on X')
+      : chain.id === 8453 && bounty.data.id === 1574
+      ? `${bounty.data.description.trimEnd()}\n\n**you must mine at least 10 GOOSE to be eligible**`
+      : chain.id === 1 && bounty.data.id === 50
+      ? `**📅 Deadline to submit a claim: December 31, 2026 at 11:59 PM PST.**\n\n${bounty.data.description}`
       : bounty.data.description;
 
   const createdAt = new Date(bounty.data.createdAt * 1000);
