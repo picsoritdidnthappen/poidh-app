@@ -547,7 +547,7 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
           .replace('on X (or another major platform)', 'on X')
       : chain.id === 8453 && bounty.data.id === 1574
       ? `${bounty.data.description.trimEnd()}\n\n**You must mine at least 10 GOOSE to be eligible.**`
-      : chain.id === 1 && bounty.data.id === 50
+      : chain.id === 1 && bounty.data.id === 51
       ? `${bounty.data.description.trimEnd()}\n\n**📅 Deadline to submit a claim: December 31, 2026 at 11:59 PM PST.**`
       : bounty.data.description;
 
