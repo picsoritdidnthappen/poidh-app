@@ -445,7 +445,7 @@ export async function GET(
                 'I spent October pushing small, fully offline AI models as far as I could,'
               )
               : bountyData.chainId === 1 && bountyData.id === 50
-                ? `**📅 Deadline to submit a claim: December 31, 2026 at 11:59 PM PST.**\n\n${bountyData.description}`
+                ? `${bountyData.description.trimEnd()}\n\n**📅 Deadline to submit a claim: December 31, 2026 at 11:59 PM PST.**`
               : bountyData.description,
 
         extra: extraData,
