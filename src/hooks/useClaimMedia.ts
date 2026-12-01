@@ -18,6 +18,12 @@ const resolvedMedia = new Map<string, Promise<ResolvedClaimMedia>>();
 const settledMedia = new Map<string, ResolvedClaimMedia>();
 
 async function sniffClaimMedia(url: string): Promise<ResolvedClaimMedia> {
+  // Direct image URLs do not need a fetch to determine their media type.
+  // This also avoids CORS failures from external image hosts.
+  if (/\.(png|jpe?g|webp|gif|avif)(?:[?#]|$)/i.test(url)) {
+    return { mediaUrl: url, isVideo: false };
+  }
+
   const response = await fetch(url);
 
   if (!response.ok) {
