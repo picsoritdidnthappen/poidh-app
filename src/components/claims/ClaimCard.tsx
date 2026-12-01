@@ -39,9 +39,14 @@ export type ClaimCardProps = {
     bounty?: Bounty;
   };
   onClose: () => void;
+  winnerAction?: {
+    label: string;
+    disabled?: boolean;
+    onClick: () => void;
+  };
 };
 
-export default function ClaimCard({ claim, open, onClose }: ClaimCardProps) {
+export default function ClaimCard({ claim, open, onClose, winnerAction }: ClaimCardProps) {
   const account = useAccount();
   const utils = trpc.useUtils();
   const chain = useChainInfo();
@@ -578,88 +583,77 @@ export default function ClaimCard({ claim, open, onClose }: ClaimCardProps) {
                   </div>
                 </div>
               </div>
-            <div
-              className={`flex gap-3 mt-3${
-                isAdmin.data || isIssuer.data ? '' : ' justify-center'
-              }`}
-            >
-              <div className='flex-1 relative group' ref={shareDropdownRef}>
-                {shareOpen && (
-                  <div className='absolute left-1/2 -translate-x-1/2 bottom-full mb-2 z-50 flex flex-col items-center justify-center w-[95%]'>
-                    <div
-                      className='rounded-lg shadow-lg font-family-pixeloid text-white text-sm py-2 px-0 flex flex-col items-stretch border border-[#D1ECFF] w-full'
-                      style={{
-                        backdropFilter: 'blur(8px)',
-                        background:
-                          'linear-gradient(to top, rgba(209,236,255,0.2) 10%, rgba(209,236,255,0.1) 30%, rgba(209,236,255,0.05) 50%)',
-                        color: '#FFF',
-                        marginTop: '0.25rem',
-                        fontFamily: 'GeistMono-Regular',
-                        fontSize: '0.875rem',
-                      }}
-                    >
-                      <button
-                        className='w-full px-6 py-2 text-left hover:bg-[#D1ECFF]/20 transition-colors border-b border-[#D1ECFF]/10 font-mono tracking-wide rounded-t-lg'
-                        onClick={handleShareFarcaster}
-                        style={{
-                          fontFamily: 'GeistMono-Regular, monospace',
-                        }}
-                      >
-                        {isGeneratingCard
-                          ? 'generating...'
-                          : 'share to farcaster'}
-                      </button>
-
-                      <button
-                        className='w-full px-6 py-2 text-left hover:bg-[#D1ECFF]/20 transition-colors font-mono tracking-wide rounded-b-lg'
-                        onClick={handleShareTwitter}
-                        style={{
-                          fontFamily: 'GeistMono-Regular, monospace',
-                        }}
-                      >
-                        share to twitter
-                      </button>
-                    </div>
-                  </div>
+              <div className='mt-3 flex flex-col gap-2'>
+                {winnerAction && (
+                  <button
+                    type='button'
+                    disabled={winnerAction.disabled}
+                    onClick={winnerAction.onClick}
+                    className='flex min-h-[44px] w-full items-center justify-center rounded-md border border-white/20 bg-poidhRed px-3 py-2 text-sm font-bold text-white shadow-[0_2px_0_rgba(0,0,0,0.28)] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-60'
+                  >
+                    {winnerAction.label}
+                  </button>
                 )}
 
-                <button
-                  onClick={() => setShareOpen((v) => !v)}
-                  className='w-full relative group'
-                >
-                  <div className='absolute inset-0 bg-[#cf5d5d] rounded-md transform translate-y-[2px]'></div>
+                <div className={`flex gap-3${isAdmin.data || isIssuer.data ? '' : ' justify-center'}`}>
+                  <div className='relative min-w-0 flex-1' ref={shareDropdownRef}>
+                    {shareOpen && (
+                      <div className='absolute left-1/2 -translate-x-1/2 bottom-full mb-2 z-50 flex flex-col items-center justify-center w-[95%]'>
+                        <div
+                          className='rounded-lg shadow-lg font-family-pixeloid text-white text-sm py-2 px-0 flex flex-col items-stretch border border-[#D1ECFF] w-full'
+                          style={{
+                            backdropFilter: 'blur(8px)',
+                            background:
+                              'linear-gradient(to top, rgba(209,236,255,0.2) 10%, rgba(209,236,255,0.1) 30%, rgba(209,236,255,0.05) 50%)',
+                            color: '#FFF',
+                            marginTop: '0.25rem',
+                            fontFamily: 'GeistMono-Regular',
+                            fontSize: '0.875rem',
+                          }}
+                        >
+                          <button
+                            className='w-full px-6 py-2 text-left hover:bg-[#D1ECFF]/20 transition-colors border-b border-[#D1ECFF]/10 font-mono tracking-wide rounded-t-lg'
+                            onClick={handleShareFarcaster}
+                            style={{ fontFamily: 'GeistMono-Regular, monospace' }}
+                          >
+                            {isGeneratingCard ? 'generating...' : 'share to farcaster'}
+                          </button>
+                          <button
+                            className='w-full px-6 py-2 text-left hover:bg-[#D1ECFF]/20 transition-colors font-mono tracking-wide rounded-b-lg'
+                            onClick={handleShareTwitter}
+                            style={{ fontFamily: 'GeistMono-Regular, monospace' }}
+                          >
+                            share to twitter
+                          </button>
+                        </div>
+                      </div>
+                    )}
 
-                  <div className='relative bg-poidhRed text-white py-2 px-3 rounded-md text-xs font-bold transition-all duration-75 group-hover:-translate-y-[1px] group-active:translate-y-[2px] flex items-center justify-center gap-1.5 border-2 border-t-[#ff6e6e] border-l-[#ff6e6e] border-r-[#cf5d5d] border-b-[#cf5d5d]'>
-                    <span className='w-3.5 h-3.5 flex items-center justify-center drop-shadow-[1px_1px_0px_rgba(0,0,0,0.5)]'>
-                      <ShareIcon2 />
-                    </span>
-
-                    <span className='drop-shadow-[1px_1px_0px_rgba(0,0,0,0.5)] tracking-wide'>
-                      share
-                    </span>
+                    <button
+                      type='button'
+                      onClick={() => setShareOpen((v) => !v)}
+                      className='flex min-h-[42px] w-full items-center justify-center gap-1.5 rounded-md border border-white/20 bg-white/30 px-3 py-2 text-xs font-bold text-white shadow-[0_2px_0_rgba(0,0,0,0.28)] transition-all hover:brightness-110 active:translate-y-[1px] dark:bg-[#2a4a6b]'
+                    >
+                      <span className='flex h-3.5 w-3.5 items-center justify-center'>
+                        <ShareIcon2 />
+                      </span>
+                      <span className='tracking-wide'>share</span>
+                    </button>
                   </div>
-                </button>
+
+                  {(isAdmin.data || isIssuer.data) && (
+                    <button
+                      type='button'
+                      disabled={signMutation.isPending}
+                      onClick={async () => await signMutation.mutateAsync({ claimId: claim.id })}
+                      className='flex min-h-[42px] min-w-0 flex-1 items-center justify-center gap-1.5 rounded-md border border-white/20 bg-white/30 px-3 py-2 text-xs font-bold text-white shadow-[0_2px_0_rgba(0,0,0,0.28)] transition-all hover:brightness-110 active:translate-y-[1px] disabled:cursor-not-allowed disabled:opacity-60 dark:bg-[#2a4a6b]'
+                    >
+                      <BanIcon />
+                      <span className='tracking-wide'>ban</span>
+                    </button>
+                  )}
+                </div>
               </div>
-
-              {(isAdmin.data || isIssuer.data) && (
-                <button
-                  onClick={async () =>
-                    await signMutation.mutateAsync({ claimId: claim.id })
-                  }
-                  className='flex-1 relative group'
-                >
-                  <div className='absolute inset-0 bg-[#cf5d5d] rounded-md transform translate-y-[2px]'></div>
-
-                  <div className='relative bg-poidhRed text-white py-2 px-3 rounded-md text-xs font-bold transition-all duration-75 group-hover:-translate-y-[1px] group-active:translate-y-[2px] flex items-center justify-center gap-1.5 border-2 border-t-[#ff6e6e] border-l-[#ff6e6e] border-r-[#cf5d5d] border-b-[#cf5d5d]'>
-                    <BanIcon />
-
-                    <span className='drop-shadow-[1px_1px_0px_rgba(0,0,0,0.5)] tracking-wide'>
-                      ban
-                    </span>
-                  </div>
-                </button>
-              )}
-            </div>
               </div>
             </div>
 
