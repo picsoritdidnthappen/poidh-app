@@ -13,13 +13,16 @@ export default function BountyClaimPreviewCard({
   bountyData,
   claimImage,
   claimTitle,
+  claimId,
   claimantAddress,
+  claimantLabel,
   claimantPfpUrl,
   imageFormat = 'og',
 }: {
   bountyData: BountyPreviewData;
   claimImage: string;
   claimTitle: string;
+  claimId: number;
   claimantAddress: string;
   claimantPfpUrl?: string | null;
   claimantLabel?: string | null;
@@ -29,6 +32,9 @@ export default function BountyClaimPreviewCard({
   const isPreview = imageFormat === 'preview';
   const imageSize = isPreview ? 270 : 470;
   const avatarSize = isPreview ? 34 : 54;
+  const displayName =
+    claimantLabel?.trim() ||
+    `${claimantAddress.slice(0, 6)}...${claimantAddress.slice(-4)}`;
 
   return (
     <div
@@ -71,6 +77,23 @@ export default function BountyClaimPreviewCard({
         >
           {bountyData.title}
         </h3>
+
+        {/* Claim context: visible on the card without opening the link. */}
+        <div
+          style={{
+            display: 'block',
+            marginTop: isPreview ? '8px' : '14px',
+            fontSize: isPreview ? '15px' : '23px',
+            fontWeight: 400,
+            lineHeight: 1.3,
+            color: 'rgba(255,255,255,0.85)',
+            whiteSpace: 'nowrap',
+            overflow: 'hidden',
+            textOverflow: 'ellipsis',
+          }}
+        >
+          {`claim #${claimId} by ${displayName}`}
+        </div>
 
         <div
           style={{
