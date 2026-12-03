@@ -218,7 +218,9 @@ export default function BountyClaimPreviewCard({
           }}
         />
 
-        {/* Homepage-inspired fade and tint, without unsupported backdrop blur. */}
+        {/* Contrast-preserving fade: without backdrop blur, a white tint
+            makes light claims unreadable. Reach 56% black at the caption
+            boundary, then darken gently toward the bottom. */}
         <div
           style={{
             position: 'absolute',
@@ -228,7 +230,7 @@ export default function BountyClaimPreviewCard({
             height: isPreview ? '100px' : '156px',
             display: 'flex',
             background:
-              'linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0.08), rgba(0,0,0,0.20))',
+              'linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,0.56) 28%, rgba(0,0,0,0.68) 100%)',
           }}
         />
         <div
@@ -243,7 +245,6 @@ export default function BountyClaimPreviewCard({
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
-            backgroundColor: 'rgba(255,255,255,0.14)',
           }}
         >
           <div
