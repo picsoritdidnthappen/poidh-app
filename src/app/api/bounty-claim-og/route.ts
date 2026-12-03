@@ -164,6 +164,54 @@ function metadataImageUrl(images: unknown): string | null {
   return null;
 }
 
+
+/**
+ * Use the same Farcaster identity lookup as the existing bounty OG route.
+ * Failure is non-fatal: an address-based avatar can still render.
+ */
+async function loadClaimantProfile(address: string): Promise<{
+  label: string;
+  pfpUrl: string | null;
+}> {
+  const fallback = {
+    label: `${address.slice(0, 6)}...${address.slice(-4)}`,
+    pfpUrl: null as string | null,
+  };
+
+  try {
+    const response = await fetch(
+      `${APP_URL}/api/trpc/neynar.usersData?input=${encodeURIComponent(
+        JSON.stringify({ json: { addresses: [address] } })
+      )}`,
+      { next: { revalidate: 300 } }
+    );
+
+    if (!response.ok) return fallback;
+
+    const json = await response.json();
+    const users: Array<{
+      address: string;
+      farcasterTag: string | null;
+      pfpUrl: string | null;
+    }> = json?.result?.data?.json ?? [];
+
+    const user = users.find(
+      (entry) => entry.address.toLowerCase() === address.toLowerCase()
+    );
+    if (!user) return fallback;
+
+    // Convert external avatar images to bounded data URLs, just like the
+    // claim image itself, so a broken remote avatar cannot break OG rendering.
+    const pfpImage = user.pfpUrl ? await resolveImage(user.pfpUrl) : null;
+    return {
+      label: user.farcasterTag || fallback.label,
+      pfpUrl: pfpImage?.src ?? null,
+    };
+  } catch {
+    return fallback;
+  }
+}
+
 export async function GET(request: NextRequest) {
   const url = new URL(request.url);
   const netname = url.searchParams.get('netname');
@@ -196,7 +244,12 @@ export async function GET(request: NextRequest) {
         chainId: chain.id,
         ban: { none: {} },
       },
-      select: { id: true, url: true },
+      select: {
+        id: true,
+        url: true,
+        title: true,
+        issuer: true,
+      },
     });
 
     if (!claim) {
@@ -249,11 +302,19 @@ export async function GET(request: NextRequest) {
     }
 
     const isPreview = imageFormat === 'preview';
-    const fontData = await loadFont();
+    const [fontData, claimantProfile] = await Promise.all([
+      loadFont(),
+      loadClaimantProfile(claim.issuer),
+    ]);
+
     return new ImageResponse(
       createElement(BountyClaimPreviewCard, {
         bountyData,
         claimImage: claimImage.src,
+        claimTitle: claim.title,
+        claimantAddress: claim.issuer,
+        claimantPfpUrl: claimantProfile.pfpUrl,
+        claimantLabel: claimantProfile.label,
         imageFormat,
       }),
       {
