@@ -4,6 +4,16 @@ import { getChainById } from '@/utils/config';
 import PatternAvatar from '@/components/global/PatternAvatar';
 import type { BountyPreviewData } from '@/components/og/BountyPreviewCard';
 
+// Shared by the renderer and the server-side image preprocessing.
+export function getClaimImageLayout(imageFormat: 'og' | 'preview') {
+  const isPreview = imageFormat === 'preview';
+  return {
+    imageSize: isPreview ? 270 : 532,
+    borderSize: isPreview ? 2 : 4,
+    captionHeight: isPreview ? 72 : 112,
+  };
+}
+
 /**
  * Claim-only social preview. The regular BountyPreviewCard is unchanged.
  * Keep styles compatible with the Next 13 / Satori OG renderer.
@@ -11,6 +21,7 @@ import type { BountyPreviewData } from '@/components/og/BountyPreviewCard';
 export default function BountyClaimPreviewCard({
   bountyData,
   claimImage,
+  claimImageHasFrosting = false,
   claimTitle,
   claimId,
   claimantLabel,
@@ -20,6 +31,7 @@ export default function BountyClaimPreviewCard({
 }: {
   bountyData: BountyPreviewData;
   claimImage: string;
+  claimImageHasFrosting?: boolean;
   claimTitle: string;
   claimId: number;
   claimantAddress: string;
@@ -30,7 +42,8 @@ export default function BountyClaimPreviewCard({
   const chain = getChainById({ chainId: bountyData.chainId });
   const isPreview = imageFormat === 'preview';
   // Align the OG artwork optically with the visible logo, not its SVG box.
-  const imageSize = isPreview ? 270 : 532;
+  const { imageSize, borderSize, captionHeight } = getClaimImageLayout(imageFormat);
+  const innerImageSize = imageSize - borderSize * 2;
   const avatarSize = isPreview ? 34 : 54;
   const outerPadding = isPreview ? 16 : 42;
   const columnGap = isPreview ? 18 : 34;
@@ -199,17 +212,15 @@ export default function BountyClaimPreviewCard({
           alignSelf: 'flex-start',
           overflow: 'hidden',
           borderRadius: isPreview ? '10px' : '18px',
-          border: isPreview
-            ? '2px solid rgba(255,255,255,0.8)'
-            : '4px solid rgba(255,255,255,0.8)',
+          border: `${borderSize}px solid rgba(255,255,255,0.8)`,
           backgroundColor: '#163a55',
         }}
       >
         <img
           src={claimImage}
           alt='Claim submission'
-          width={imageSize}
-          height={imageSize}
+          width={innerImageSize}
+          height={innerImageSize}
           style={{
             width: '100%',
             height: '100%',
@@ -218,33 +229,35 @@ export default function BountyClaimPreviewCard({
           }}
         />
 
-        {/* Contrast-preserving fade: without backdrop blur, a white tint
-            makes light claims unreadable. Reach 56% black at the caption
-            boundary, then darken gently toward the bottom. */}
+        {/* Frosting is already baked into the image by Sharp. A gentle
+            neutral fade is used only if image processing is unavailable. */}
+        {!claimImageHasFrosting && (
+          <div
+            style={{
+              position: 'absolute',
+              left: 0,
+              bottom: 0,
+              width: '100%',
+              height: `${Math.round(captionHeight * 1.4)}px`,
+              display: 'flex',
+              background:
+                'linear-gradient(to bottom, rgba(0,0,0,0), rgba(0,0,0,0.12), rgba(0,0,0,0.28))',
+            }}
+          />
+        )}
         <div
           style={{
             position: 'absolute',
             left: 0,
             bottom: 0,
             width: '100%',
-            height: isPreview ? '100px' : '156px',
-            display: 'flex',
-            background:
-              'linear-gradient(to bottom, rgba(0,0,0,0) 0%, rgba(0,0,0,0.56) 28%, rgba(0,0,0,0.68) 100%)',
-          }}
-        />
-        <div
-          style={{
-            position: 'absolute',
-            left: 0,
-            bottom: 0,
-            width: '100%',
-            height: isPreview ? '72px' : '112px',
+            height: `${captionHeight}px`,
             padding: isPreview ? '10px 11px' : '15px 18px',
             display: 'flex',
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
+            backgroundColor: claimImageHasFrosting ? 'transparent' : 'rgba(255,255,255,0.14)',
           }}
         >
           <div
@@ -261,8 +274,8 @@ export default function BountyClaimPreviewCard({
               fontWeight: 700,
               lineHeight: 1.15,
               textShadow: isPreview
-                ? '0 1px 3px rgba(0,0,0,0.85)'
-                : '0 2px 5px rgba(0,0,0,0.85)',
+                ? '0 1px 3px rgba(0,0,0,0.95)'
+                : '0 2px 5px rgba(0,0,0,0.95)',
               color: 'white',
             }}
           >
