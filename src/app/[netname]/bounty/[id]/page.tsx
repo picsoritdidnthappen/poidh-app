@@ -76,7 +76,10 @@ export async function generateMetadata({
     try {
       const frame = JSON.parse(rawFrame);
       if (frame && typeof frame === 'object') {
-        frame.imageUrl = imageUrl.toString();
+        // Farcaster uses the 600x400 preview instead of the 1200x630 OG image.
+        const farcasterImageUrl = new URL(imageUrl.toString());
+        farcasterImageUrl.searchParams.set('imageFormat', 'preview');
+        frame.imageUrl = farcasterImageUrl.toString();
         if (frame.button?.action) {
           frame.button.action.url = shareUrl.toString();
         }
