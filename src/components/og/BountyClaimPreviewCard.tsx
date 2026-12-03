@@ -1,30 +1,13 @@
 import { formatAmount } from '@/utils/utils';
 import { formatEther } from 'viem';
 import { getChainById } from '@/utils/config';
+import PatternAvatar from '@/components/global/PatternAvatar';
 import type { BountyPreviewData } from '@/components/og/BountyPreviewCard';
 
-function hashString(value: string) {
-  let hash = 0;
-
-  for (let i = 0; i < value.length; i++) {
-    hash = value.charCodeAt(i) + ((hash << 5) - hash);
-    hash |= 0;
-  }
-
-  return Math.abs(hash);
-}
-
-function getFallbackAvatarBackground(seed: string) {
-  const colors = ['#F45B5B', '#FFD166', '#118AB2', '#7B61FF', '#06D6A0', '#F4A261'];
-  return colors[hashString(seed) % colors.length];
-}
-
 /**
- * Claim-specific version of the bounty OG card.
- *
- * Keeps the normal bounty OG card unchanged.
- * This version adds the claim image on the right plus
- * a claim-title snippet and claimant avatar overlay.
+ * Claim-only social preview. The regular BountyPreviewCard is unchanged.
+ * The bottom image caption mirrors the homepage claim thumbnails:
+ * a translucent tinted strip, white title and claimant avatar.
  */
 export default function BountyClaimPreviewCard({
   bountyData,
@@ -32,7 +15,6 @@ export default function BountyClaimPreviewCard({
   claimTitle,
   claimantAddress,
   claimantPfpUrl,
-  claimantLabel,
   imageFormat = 'og',
 }: {
   bountyData: BountyPreviewData;
@@ -45,14 +27,8 @@ export default function BountyClaimPreviewCard({
 }) {
   const chain = getChainById({ chainId: bountyData.chainId });
   const isPreview = imageFormat === 'preview';
-
   const imageSize = isPreview ? 270 : 470;
   const avatarSize = isPreview ? 34 : 54;
-  const overlayPadding = isPreview ? 12 : 18;
-  const rightPaddingForAvatar = avatarSize + (isPreview ? 22 : 28);
-
-  const fallbackInitial =
-    (claimantLabel?.trim()?.[0] ?? claimantAddress?.trim()?.[2] ?? '?').toUpperCase();
 
   return (
     <div
@@ -68,7 +44,7 @@ export default function BountyClaimPreviewCard({
         fontFamily: 'GeistMono',
       }}
     >
-      {/* Left column */}
+      {/* Bounty title, reward and logo stay on the left. */}
       <div
         style={{
           display: 'flex',
@@ -76,7 +52,7 @@ export default function BountyClaimPreviewCard({
           flex: 1,
           minWidth: 0,
           paddingRight: isPreview ? '18px' : '34px',
-          paddingTop: isPreview ? '8px' : '14px', // lowers title slightly
+          paddingTop: isPreview ? '8px' : '14px',
         }}
       >
         <h3
@@ -87,7 +63,7 @@ export default function BountyClaimPreviewCard({
             margin: 0,
             overflow: 'hidden',
             display: '-webkit-box',
-            WebkitLineClamp: isPreview ? 4 : 4,
+            WebkitLineClamp: 4,
             WebkitBoxOrient: 'vertical',
             wordWrap: 'break-word',
             textOverflow: 'ellipsis',
@@ -99,7 +75,7 @@ export default function BountyClaimPreviewCard({
         <div
           style={{
             display: 'flex',
-            fontSize: isPreview ? '22px' : '34px', // smaller so it stays on one line
+            fontSize: isPreview ? '22px' : '34px',
             fontWeight: 600,
             lineHeight: 1.1,
             whiteSpace: 'nowrap',
@@ -134,7 +110,7 @@ export default function BountyClaimPreviewCard({
         </div>
       </div>
 
-      {/* Right image block */}
+      {/* Square-cropped claim art on the right. */}
       <div
         style={{
           position: 'relative',
@@ -164,83 +140,79 @@ export default function BountyClaimPreviewCard({
           }}
         />
 
-        {/* Bottom gradient overlay */}
+        {/* Solid translucent frosting gives consistent contrast even with
+            very bright claims. The Next 13 image renderer does not reliably
+            support backdrop-filter blur, so avoid that render-time risk. */}
         <div
           style={{
             position: 'absolute',
             left: 0,
-            right: 0,
             bottom: 0,
+            width: '100%',
+            height: isPreview ? '72px' : '112px',
+            padding: isPreview ? '10px 11px' : '15px 18px',
             display: 'flex',
+            flexDirection: 'row',
             alignItems: 'flex-end',
-            padding: `${overlayPadding}px`,
-            paddingRight: `${rightPaddingForAvatar}px`,
+            justifyContent: 'space-between',
             background:
-              'linear-gradient(to top, rgba(21,39,62,0.92), rgba(21,39,62,0.58), rgba(21,39,62,0.12), rgba(21,39,62,0))',
-            minHeight: isPreview ? '72px' : '110px',
+              'linear-gradient(to bottom, rgba(84,151,181,0.80), rgba(46,107,146,0.91))',
+            borderTop: '1px solid rgba(255,255,255,0.25)',
           }}
         >
           <div
             style={{
-              fontSize: isPreview ? '16px' : '28px',
-              lineHeight: 1.08,
-              fontWeight: 700,
-              textShadow: '0 1px 2px rgba(0,0,0,0.45)',
+              display: '-webkit-box',
+              WebkitLineClamp: 2,
+              WebkitBoxOrient: 'vertical',
+              flex: 1,
+              minWidth: 0,
+              marginRight: isPreview ? '8px' : '12px',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
-              display: '-webkit-box',
-              WebkitLineClamp: isPreview ? 2 : 2,
-              WebkitBoxOrient: 'vertical',
+              fontSize: isPreview ? '16px' : '26px',
+              fontWeight: 700,
+              lineHeight: 1.15,
+              textShadow: '0 1px 3px rgba(0,0,0,0.5)',
+              color: 'white',
             }}
           >
             {claimTitle}
           </div>
-        </div>
 
-        {/* Claimant avatar */}
-        <div
-          style={{
-            position: 'absolute',
-            right: isPreview ? '10px' : '14px',
-            bottom: isPreview ? '10px' : '14px',
-            width: `${avatarSize}px`,
-            height: `${avatarSize}px`,
-            borderRadius: '999px',
-            overflow: 'hidden',
-            border: isPreview
-              ? '2px solid rgba(255,255,255,0.95)'
-              : '3px solid rgba(255,255,255,0.95)',
-            backgroundColor: getFallbackAvatarBackground(claimantAddress),
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            boxShadow: '0 2px 10px rgba(0,0,0,0.22)',
-          }}
-        >
-          {claimantPfpUrl ? (
-            <img
-              src={claimantPfpUrl}
-              alt='Claimant avatar'
-              width={avatarSize}
-              height={avatarSize}
-              style={{
-                width: '100%',
-                height: '100%',
-                objectFit: 'cover',
-              }}
-            />
-          ) : (
-            <div
-              style={{
-                display: 'flex',
-                fontSize: isPreview ? '18px' : '28px',
-                fontWeight: 700,
-                color: 'white',
-              }}
-            >
-              {fallbackInitial}
-            </div>
-          )}
+          {/* Use exactly the site's existing Bauhaus SVG fallback. */}
+          <div
+            style={{
+              width: `${avatarSize + 4}px`,
+              height: `${avatarSize + 4}px`,
+              borderRadius: '50%',
+              border: '2px solid white',
+              backgroundColor: 'white',
+              flexShrink: 0,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              overflow: 'hidden',
+              boxShadow: '0 2px 8px rgba(0,0,0,0.26)',
+            }}
+          >
+            {claimantPfpUrl ? (
+              <img
+                src={claimantPfpUrl}
+                alt='Claimant avatar'
+                width={avatarSize}
+                height={avatarSize}
+                style={{
+                  width: `${avatarSize}px`,
+                  height: `${avatarSize}px`,
+                  objectFit: 'cover',
+                  borderRadius: '50%',
+                }}
+              />
+            ) : (
+              <PatternAvatar seed={claimantAddress} size={avatarSize} />
+            )}
+          </div>
         </div>
       </div>
     </div>
