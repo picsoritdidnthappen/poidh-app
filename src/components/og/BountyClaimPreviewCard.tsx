@@ -217,7 +217,19 @@ export default function BountyClaimPreviewCard({
           }}
         />
 
-        {/* Preserve the existing translucent claim-title frosting. */}
+        {/* Homepage-inspired fade and tint, without unsupported backdrop blur. */}
+        <div
+          style={{
+            position: 'absolute',
+            left: 0,
+            bottom: 0,
+            width: '100%',
+            height: isPreview ? '100px' : '156px',
+            display: 'flex',
+            background:
+              'linear-gradient(to bottom, rgba(255,255,255,0), rgba(255,255,255,0.08), rgba(0,0,0,0.20))',
+          }}
+        />
         <div
           style={{
             position: 'absolute',
@@ -230,9 +242,7 @@ export default function BountyClaimPreviewCard({
             flexDirection: 'row',
             alignItems: 'center',
             justifyContent: 'space-between',
-            background:
-              'linear-gradient(to bottom, rgba(84,151,181,0.80), rgba(46,107,146,0.91))',
-            borderTop: '1px solid rgba(255,255,255,0.25)',
+            backgroundColor: 'rgba(255,255,255,0.14)',
           }}
         >
           <div
@@ -248,7 +258,9 @@ export default function BountyClaimPreviewCard({
               fontSize: isPreview ? '16px' : '26px',
               fontWeight: 700,
               lineHeight: 1.15,
-              textShadow: '0 1px 3px rgba(0,0,0,0.5)',
+              textShadow: isPreview
+                ? '0 1px 3px rgba(0,0,0,0.85)'
+                : '0 2px 5px rgba(0,0,0,0.85)',
               color: 'white',
             }}
           >
@@ -257,17 +269,14 @@ export default function BountyClaimPreviewCard({
 
           <div
             style={{
-              width: `${avatarSize + 4}px`,
-              height: `${avatarSize + 4}px`,
+              width: `${avatarSize}px`,
+              height: `${avatarSize}px`,
               borderRadius: '50%',
-              border: '2px solid white',
-              backgroundColor: 'white',
               flexShrink: 0,
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               overflow: 'hidden',
-              boxShadow: '0 2px 8px rgba(0,0,0,0.26)',
             }}
           >
             {claimantPfpUrl ? (
