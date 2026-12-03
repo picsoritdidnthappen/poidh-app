@@ -32,14 +32,16 @@ export default function BountyClaimPreviewCard({
   const isPreview = imageFormat === 'preview';
   const imageSize = isPreview ? 270 : 470;
   const avatarSize = isPreview ? 34 : 54;
-  const defaultName = `${claimantAddress.slice(0, 6)}...${claimantAddress.slice(-4)}`;
-  const userName = typeof claimantLabel === 'string' && claimantLabel.length > 0
-    ? claimantLabel
-    : defaultName;
-  const maxNameChars = isPreview ? 14 : 24;
-  const shortName = userName.length > maxNameChars
-    ? `${userName.slice(0, maxNameChars - 3)}...`
-    : userName;
+  const fallbackName = `${claimantAddress.slice(0, 6)}...${claimantAddress.slice(-4)}`;
+  const displayName =
+    typeof claimantLabel === 'string' && claimantLabel.length > 0
+      ? claimantLabel
+      : fallbackName;
+  const maxNameLength = isPreview ? 16 : 28;
+  const shortName =
+    displayName.length > maxNameLength
+      ? `${displayName.slice(0, maxNameLength - 3)}...`
+      : displayName;
 
   return (
     <div
@@ -78,22 +80,35 @@ export default function BountyClaimPreviewCard({
             WebkitBoxOrient: 'vertical',
             wordWrap: 'break-word',
             textOverflow: 'ellipsis',
-            whiteSpace: 'pre-wrap',
           }}
         >
           {bountyData.title}
+        </h3>
+
+        {/* Match the text treatment used by BountyPreviewCard contributors.
+            Keep the byline OUTSIDE the bounty title's four-line clamp. */}
+        <div
+          style={{
+            display: 'flex',
+            flexDirection: 'row',
+            marginTop: isPreview ? '8px' : '14px',
+            overflow: 'hidden',
+          }}
+        >
           <span
             style={{
-              fontSize: isPreview ? '13px' : '21px',
+              display: 'flex',
+              alignItems: 'center',
+              lineHeight: 1.25,
+              whiteSpace: 'nowrap',
+              fontSize: isPreview ? '14px' : '22px',
               fontWeight: 400,
-              lineHeight: 1.2,
               color: '#eaf4ff',
-              whiteSpace: 'pre-wrap',
             }}
           >
-            {`\nclaim #${claimId} by ${shortName}`}
+            {`claim #${claimId} by ${shortName}`}
           </span>
-        </h3>
+        </div>
 
         <div
           style={{
