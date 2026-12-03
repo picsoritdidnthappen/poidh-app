@@ -2,6 +2,8 @@ import { ImageResponse } from 'next/server';
 import { createElement } from 'react';
 import { NextRequest } from 'next/server';
 import { isIP } from 'node:net';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 import prisma from 'prisma/prisma';
 import { chains } from '@/utils/config';
 import { generateMetadataForBounty } from '@/utils/generateMetadata';
@@ -20,20 +22,16 @@ let fontPromise: Promise<ArrayBuffer> | null = null;
 
 function loadFont(): Promise<ArrayBuffer> {
   if (!fontPromise) {
-    // This route sits one directory higher than /api/og/bounty/route.tsx.
-    const fontUrl = new URL('../../../../public/fonts/GeistMono-Regular.ttf', import.meta.url);
-    fontPromise = fetch(fontUrl)
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`Failed to load GeistMono font: ${response.status}`);
-        }
-        return response.arrayBuffer();
-      })
+    fontPromise = readFile(
+      join(process.cwd(), 'public', 'fonts', 'GeistMono-Regular.ttf')
+    )
+      .then((data) => Uint8Array.from(data).buffer as ArrayBuffer)
       .catch((error) => {
         fontPromise = null;
         throw error;
       });
   }
+
   return fontPromise;
 }
 
