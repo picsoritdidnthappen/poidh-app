@@ -6,8 +6,7 @@ import type { BountyPreviewData } from '@/components/og/BountyPreviewCard';
 
 /**
  * Claim-only social preview. The regular BountyPreviewCard is unchanged.
- * The bottom image caption mirrors the homepage claim thumbnails:
- * a translucent tinted strip, white title and claimant avatar.
+ * Keep styles compatible with the Next 13 / Satori OG renderer.
  */
 export default function BountyClaimPreviewCard({
   bountyData,
@@ -30,25 +29,42 @@ export default function BountyClaimPreviewCard({
 }) {
   const chain = getChainById({ chainId: bountyData.chainId });
   const isPreview = imageFormat === 'preview';
-  const imageSize = isPreview ? 270 : 470;
+  const imageSize = isPreview ? 270 : 500;
   const avatarSize = isPreview ? 34 : 54;
+  const outerPadding = isPreview ? 16 : 42;
+  const columnGap = isPreview ? 18 : 34;
+  const bylineFontSize = isPreview ? 18 : 28;
+  const pillPaddingX = isPreview ? 10 : 16;
+  const pillPaddingY = isPreview ? 7 : 10;
   const fallbackName = `${claimantAddress.slice(0, 6)}...${claimantAddress.slice(-4)}`;
   const displayName =
-    typeof claimantLabel === 'string' && claimantLabel.length > 0
-      ? claimantLabel
+    typeof claimantLabel === 'string' && claimantLabel.trim().length > 0
+      ? claimantLabel.trim()
       : fallbackName;
-  const maxNameLength = isPreview ? 16 : 28;
+  const claimPrefix = `claim #${claimId} by`;
+
+  // Geist Mono has fixed-width glyphs. Budget conservatively for the pill
+  // so a full wallet fallback fits on its own line in the smaller preview.
+  // Keep short names on one line; stack longer identities instead of clipping.
+  const leftWidth = (isPreview ? 600 : 1200) - outerPadding * 2 - imageSize - columnGap;
+  const maxPillChars = Math.floor(
+    (leftWidth - pillPaddingX * 2 - 2 - 4) / (bylineFontSize * 0.62)
+  );
+  const nameChars = Array.from(displayName);
+  const maxNameLength = Math.max(1, Math.min(isPreview ? 20 : 28, maxPillChars));
   const shortName =
-    displayName.length > maxNameLength
-      ? `${displayName.slice(0, maxNameLength - 3)}...`
+    nameChars.length > maxNameLength
+      ? `${nameChars.slice(0, Math.max(0, maxNameLength - 3)).join('')}...`
       : displayName;
+  const stackByline =
+    claimPrefix.length + 1 + Array.from(shortName).length > maxPillChars;
 
   return (
     <div
       style={{
         width: '100%',
         height: '100%',
-        padding: isPreview ? '16px' : '42px',
+        padding: `${outerPadding}px`,
         display: 'flex',
         flexDirection: 'row',
         background:
@@ -57,20 +73,20 @@ export default function BountyClaimPreviewCard({
         fontFamily: 'GeistMono',
       }}
     >
-      {/* Bounty title, reward and logo stay on the left. */}
+      {/* Bounty title, claimant byline, reward and logo. */}
       <div
         style={{
           display: 'flex',
           flexDirection: 'column',
           flex: 1,
           minWidth: 0,
-          paddingRight: isPreview ? '18px' : '34px',
+          paddingRight: `${columnGap}px`,
           paddingTop: isPreview ? '8px' : '14px',
         }}
       >
         <h3
           style={{
-            fontSize: isPreview ? '30px' : '50px',
+            fontSize: isPreview ? '32px' : '54px',
             fontWeight: 700,
             lineHeight: 1.14,
             margin: 0,
@@ -85,31 +101,54 @@ export default function BountyClaimPreviewCard({
           {bountyData.title}
         </h3>
 
-        {/* Match the text treatment used by BountyPreviewCard contributors.
-            Keep the byline OUTSIDE the bounty title's four-line clamp. */}
+        {/* A compact frosted identity pill outside the title clamp. */}
         <div
           style={{
             display: 'flex',
-            flexDirection: 'row',
-            marginTop: isPreview ? '8px' : '14px',
+            flexDirection: stackByline ? 'column' : 'row',
+            alignItems: stackByline ? 'flex-start' : 'center',
+            alignSelf: 'flex-start',
+            flexShrink: 0,
+            maxWidth: '100%',
+            marginTop: isPreview ? '10px' : '14px',
+            padding: `${pillPaddingY}px ${pillPaddingX}px`,
+            borderRadius: stackByline ? (isPreview ? '12px' : '16px') : '999px',
+            backgroundColor: 'rgba(15, 63, 111, 0.38)',
+            border: '1px solid rgba(255,255,255,0.30)',
+            fontSize: `${bylineFontSize}px`,
+            lineHeight: 1.2,
             overflow: 'hidden',
           }}
         >
           <span
             style={{
               display: 'flex',
-              alignItems: 'center',
-              lineHeight: 1.25,
+              flexShrink: 0,
               whiteSpace: 'nowrap',
-              fontSize: isPreview ? '14px' : '22px',
-              fontWeight: 400,
               color: '#eaf4ff',
+              fontWeight: 500,
+              marginRight: stackByline ? '0px' : (isPreview ? '9px' : '15px'),
+              marginBottom: stackByline ? (isPreview ? '3px' : '4px') : '0px',
             }}
           >
-            {`claim #${claimId} by ${shortName}`}
+            {claimPrefix}
+          </span>
+          <span
+            style={{
+              display: 'flex',
+              minWidth: 0,
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+              color: '#ffffff',
+              fontWeight: 700,
+            }}
+          >
+            {shortName}
           </span>
         </div>
 
+        {/* Preserve the original reward sizing and bottom alignment. */}
         <div
           style={{
             display: 'flex',
@@ -148,7 +187,7 @@ export default function BountyClaimPreviewCard({
         </div>
       </div>
 
-      {/* Square-cropped claim art on the right. */}
+      {/* Larger OG claim art; preserve preview width for the reward. */}
       <div
         style={{
           position: 'relative',
@@ -178,9 +217,7 @@ export default function BountyClaimPreviewCard({
           }}
         />
 
-        {/* Solid translucent frosting gives consistent contrast even with
-            very bright claims. The Next 13 image renderer does not reliably
-            support backdrop-filter blur, so avoid that render-time risk. */}
+        {/* Preserve the existing translucent claim-title frosting. */}
         <div
           style={{
             position: 'absolute',
@@ -191,7 +228,7 @@ export default function BountyClaimPreviewCard({
             padding: isPreview ? '10px 11px' : '15px 18px',
             display: 'flex',
             flexDirection: 'row',
-            alignItems: 'flex-end',
+            alignItems: 'center',
             justifyContent: 'space-between',
             background:
               'linear-gradient(to bottom, rgba(84,151,181,0.80), rgba(46,107,146,0.91))',
@@ -218,7 +255,6 @@ export default function BountyClaimPreviewCard({
             {claimTitle}
           </div>
 
-          {/* Use exactly the site's existing Bauhaus SVG fallback. */}
           <div
             style={{
               width: `${avatarSize + 4}px`,
@@ -248,6 +284,7 @@ export default function BountyClaimPreviewCard({
                 }}
               />
             ) : (
+              // Satori must not receive an undefined marginRight style.
               <PatternAvatar
                 seed={claimantAddress}
                 size={avatarSize}
