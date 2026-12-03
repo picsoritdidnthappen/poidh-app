@@ -1,14 +1,120 @@
+import type { Metadata } from 'next';
+import prisma from 'prisma/prisma';
 import BountyPage from './BountyPage';
 import { getQueryClient, HydrateClient, trpc } from '@/trpc/server';
 import { chains } from '@/utils/config';
+import { generateMetadataForBounty } from '@/utils/generateMetadata';
+import type { Netname } from '@/utils/types';
+
+type PageProps = {
+  params: { netname: string; id: string };
+  searchParams: {
+    showSuccessCreationModal?: string;
+    claim?: string | string[];
+  };
+};
+
+const APP_URL = (
+  process.env.NEXT_PUBLIC_APP_URL || 'https://poidh.xyz'
+).replace(/\/$/, '');
+
+export async function generateMetadata({
+  params,
+  searchParams,
+}: PageProps): Promise<Metadata> {
+  const rawClaimId = searchParams?.claim;
+
+  // Leave layout.tsx in charge of metadata for ordinary bounty links.
+  if (typeof rawClaimId !== 'string' || !/^[1-9]\d{0,11}$/.test(rawClaimId)) {
+    return {};
+  }
+
+  const claimId = Number(rawClaimId);
+  const bountyId = Number(params.id);
+  const chain = chains[params.netname as keyof typeof chains];
+
+  if (
+    !chain ||
+    !Number.isSafeInteger(claimId) ||
+    !Number.isSafeInteger(bountyId) ||
+    bountyId < 0
+  ) {
+    return {};
+  }
+
+  // A claim from another bounty/chain or a banned claim must not receive
+  // a claim-specific card; those links retain normal bounty metadata.
+  const claim = await prisma.claims.findFirst({
+    where: {
+      id: claimId,
+      bountyId,
+      chainId: chain.id,
+      ban: { none: {} },
+    },
+    select: { id: true, title: true },
+  });
+
+  if (!claim) return {};
+
+  const metadata = await generateMetadataForBounty({
+    params: { id: params.id, netname: params.netname as Netname },
+  });
+
+  const shareUrl = new URL(`/${params.netname}/bounty/${bountyId}`, APP_URL);
+  shareUrl.searchParams.set('claim', String(claimId));
+
+  const imageUrl = new URL('/api/bounty-claim-og', APP_URL);
+  imageUrl.searchParams.set('netname', params.netname);
+  imageUrl.searchParams.set('bounty', String(bountyId));
+  imageUrl.searchParams.set('claim', String(claimId));
+
+  // Keep Farcaster's existing frame data, but point its image and click
+  // destination to the claim-specific card and bounty URL.
+  const other = { ...(metadata.other ?? {}) };
+  const rawFrame = metadata.other?.['fc:frame'];
+  if (typeof rawFrame === 'string') {
+    try {
+      const frame = JSON.parse(rawFrame);
+      if (frame && typeof frame === 'object') {
+        frame.imageUrl = imageUrl.toString();
+        if (frame.button?.action) {
+          frame.button.action.url = shareUrl.toString();
+        }
+        other['fc:frame'] = JSON.stringify(frame);
+      }
+    } catch {
+      // Preserve the original frame if its data cannot be parsed.
+    }
+  }
+
+  const ogImage = {
+    url: imageUrl.toString(),
+    width: 1200,
+    height: 630,
+    type: 'image/png' as const,
+    alt: `${claim.title} on poidh`,
+  };
+
+  return {
+    ...metadata,
+    openGraph: {
+      ...metadata.openGraph,
+      url: shareUrl.toString(),
+      images: [ogImage],
+    },
+    twitter: {
+      ...metadata.twitter,
+      card: 'summary_large_image',
+      images: [imageUrl.toString()],
+    },
+    other,
+  };
+}
 
 export default async function Bounty({
   params,
   searchParams,
-}: {
-  params: { netname: string; id: string };
-  searchParams: { showSuccessCreationModal?: string };
-}) {
+}: PageProps) {
   const chain = chains[params.netname as keyof typeof chains];
   const id = Number(params.id);
 
