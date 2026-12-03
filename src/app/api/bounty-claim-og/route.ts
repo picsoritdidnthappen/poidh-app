@@ -1,4 +1,4 @@
-import { ImageResponse } from 'next/og';
+import { ImageResponse } from 'next/server';
 import { createElement } from 'react';
 import { NextRequest } from 'next/server';
 import { isIP } from 'node:net';
