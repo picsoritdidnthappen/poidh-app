@@ -248,7 +248,11 @@ export default function BountyClaimPreviewCard({
                 }}
               />
             ) : (
-              <PatternAvatar seed={claimantAddress} size={avatarSize} />
+              <PatternAvatar
+                seed={claimantAddress}
+                size={avatarSize}
+                marginRight='0px'
+              />
             )}
           </div>
         </div>
