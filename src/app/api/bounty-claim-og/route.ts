@@ -1,7 +1,10 @@
 import { ImageResponse } from 'next/server';
 import { createElement } from 'react';
 import { NextRequest } from 'next/server';
-import { isIP } from 'node:net';
+import { BlockList, isIP } from 'node:net';
+import { lookup } from 'node:dns/promises';
+import { request as httpsRequest } from 'node:https';
+import { checkServerIdentity } from 'node:tls';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import prisma from 'prisma/prisma';
@@ -16,7 +19,10 @@ export const runtime = 'nodejs';
 
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_JSON_BYTES = 512 * 1024;
-const CACHE_CONTROL = 'public, s-maxage=3600, stale-while-revalidate=86400';
+const CACHE_CONTROL = 'public, s-maxage=3600';
+const PLACEHOLDER_CACHE_CONTROL = 'public, s-maxage=300, stale-while-revalidate=600';
+const FETCH_TIMEOUT_MS = 5000;
+const MAX_DB_ID = 2147483647;
 const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://poidh.xyz').replace(/\/$/, '');
 
 let fontPromise: Promise<ArrayBuffer> | null = null;
@@ -46,14 +52,14 @@ function publicHttpsUrl(value: string, base?: string): string | null {
 
   try {
     const url = new URL(input, base);
-    const hostname = url.hostname.toLowerCase();
+    const hostname = url.hostname.toLowerCase().replace(/\.$/, '');
     if (
       url.protocol !== 'https:' ||
       (url.port && url.port !== '443') ||
       url.username ||
       url.password ||
       !hostname.includes('.') ||
-      isIP(hostname) !== 0 ||
+      isIP(hostname.replace(/^\[|\]$/g, '')) !== 0 ||
       hostname === 'localhost' ||
       hostname.endsWith('.localhost') ||
       hostname.endsWith('.local') ||
@@ -61,43 +67,146 @@ function publicHttpsUrl(value: string, base?: string): string | null {
     ) {
       return null;
     }
+    url.hostname = hostname;
+    url.hash = '';
     return url.toString();
   } catch {
     return null;
   }
 }
 
-async function fetchBounded(url: string, maxBytes: number) {
-  const response = await fetch(url, {
-    redirect: 'error',
-    signal: AbortSignal.timeout(5000),
-    headers: {
-      Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,application/json',
-    },
-  });
+// Deny non-public and special-use IPv4 ranges, including carrier-grade NAT,
+// link-local/cloud metadata, loopback, documentation and multicast space.
+const blockedAddresses = new BlockList();
+const blockedV4: Array<[string, number]> = [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10],
+  ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
+  ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24],
+  ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24],
+  ['203.0.113.0', 24], ['224.0.0.0', 3],
+];
+for (const [address, prefix] of blockedV4) {
+  blockedAddresses.addSubnet(address, prefix, 'ipv4');
+}
 
-  if (!response.ok || !response.body) return null;
-  const announcedLength = Number(response.headers.get('content-length'));
-  if (announcedLength > maxBytes) return null;
+// Only globally routed IPv6 unicast is eligible; exclude special-purpose
+// allocations and transition mechanisms inside that range as well.
+const globalV6 = new BlockList();
+globalV6.addSubnet('2000::', 3, 'ipv6');
+const blockedV6: Array<[string, number]> = [
+  ['2001::', 23], ['2001:db8::', 32], ['2002::', 16], ['3fff::', 20],
+];
+for (const [address, prefix] of blockedV6) {
+  blockedAddresses.addSubnet(address, prefix, 'ipv6');
+}
 
-  const reader = response.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let length = 0;
-  while (true) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    length += value.byteLength;
-    if (length > maxBytes) {
-      await reader.cancel();
-      return null;
-    }
-    chunks.push(value);
+function isPublicAddress(address: string): boolean {
+  const family = isIP(address);
+  if (family === 4) return !blockedAddresses.check(address, 'ipv4');
+  if (family === 6) {
+    return globalV6.check(address, 'ipv6') &&
+      !blockedAddresses.check(address, 'ipv6');
   }
+  return false;
+}
 
-  return {
-    bytes: Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))),
-    contentType: (response.headers.get('content-type') ?? '').toLowerCase(),
-  };
+type BoundedImageResponse = { bytes: Buffer; contentType: string };
+
+async function fetchBounded(rawUrl: string, maxBytes: number): Promise<BoundedImageResponse | null> {
+  const safeUrl = publicHttpsUrl(rawUrl);
+  if (!safeUrl) return null;
+  const url = new URL(safeUrl);
+
+  // One deadline for DNS, TLS and the entire response body.
+  const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  return new Promise((resolve) => {
+    const finish = (result: BoundedImageResponse | null) => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(result);
+    };
+    const onAbort = () => finish(null);
+    signal.addEventListener('abort', onAbort, { once: true });
+
+    void (async () => {
+      try {
+        const addresses = await lookup(url.hostname, { all: true, verbatim: true });
+        if (signal.aborted || !addresses.length ||
+            addresses.some(({ address }) => !isPublicAddress(address))) {
+          finish(null);
+          return;
+        }
+
+        // Connect to the already-validated IP, never resolve the hostname a
+        // second time. Keep the original hostname for SNI, Host and TLS checks.
+        // Prefer IPv4 when available for hosting environments without IPv6 egress.
+        const target = addresses.find(({ family }) => family === 4) ?? addresses[0];
+        const req = httpsRequest({
+          hostname: target.address,
+          family: target.family,
+          port: 443,
+          path: url.pathname + url.search,
+          method: 'GET',
+          agent: false,
+          servername: url.hostname,
+          rejectUnauthorized: true,
+          checkServerIdentity: (_hostname, cert) => checkServerIdentity(url.hostname, cert),
+          signal,
+          headers: {
+            Host: url.host,
+            Accept: 'image/png,image/jpeg,image/webp,image/gif,application/json',
+            'Accept-Encoding': 'identity',
+          },
+        }, (response) => {
+          response.on('error', () => finish(null));
+          response.on('aborted', () => finish(null));
+          response.on('close', () => {
+            if (!response.complete) finish(null);
+          });
+
+          // Native HTTPS does not follow redirects. Only accept a 2xx body.
+          const status = response.statusCode ?? 0;
+          const announcedLength = Number(response.headers['content-length']);
+          const encoding = response.headers['content-encoding'];
+          if (status < 200 || status >= 300 || announcedLength > maxBytes ||
+              (encoding && encoding.toLowerCase() !== 'identity')) {
+            finish(null);
+            response.destroy();
+            return;
+          }
+
+          const contentType = (response.headers['content-type'] ?? '').toLowerCase();
+          const limit = contentType.includes('json') ? Math.min(maxBytes, MAX_JSON_BYTES) : maxBytes;
+          if (announcedLength > limit) {
+            finish(null);
+            response.destroy();
+            return;
+          }
+          const chunks: Buffer[] = [];
+          let length = 0;
+          response.on('data', (chunk: Buffer) => {
+            length += chunk.length;
+            if (length > limit) {
+              finish(null);
+              response.destroy();
+              return;
+            }
+            chunks.push(chunk);
+          });
+          response.on('end', () => {
+            if (!response.complete || length > limit || signal.aborted) {
+              finish(null);
+              return;
+            }
+            finish({ bytes: Buffer.concat(chunks, length), contentType });
+          });
+        });
+        req.on('error', () => finish(null));
+        req.end();
+      } catch {
+        finish(null);
+      }
+    })();
+  });
 }
 
 function supportedMime(bytes: Buffer): string | null {
@@ -128,7 +237,7 @@ async function resolveImage(rawUri: string): Promise<{ src: string; mime: string
     if (!response) return null;
 
     let mime = supportedMime(response.bytes);
-    if (!mime && (response.contentType.includes('json') || response.bytes.length <= MAX_JSON_BYTES)) {
+    if (!mime && response.bytes.length <= MAX_JSON_BYTES) {
       try {
         const json = JSON.parse(response.bytes.toString('utf8')) as { image?: unknown };
         if (typeof json.image !== 'string' || !json.image.trim()) return null;
@@ -217,7 +326,7 @@ async function loadClaimantProfile(address: string): Promise<{
       `${APP_URL}/api/trpc/neynar.usersData?input=${encodeURIComponent(
         JSON.stringify({ json: { addresses: [address] } })
       )}`,
-      { next: { revalidate: 300 } }
+      { next: { revalidate: 300 }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
     );
     if (response.ok) {
       const json = await response.json();
@@ -274,13 +383,18 @@ export async function GET(request: NextRequest) {
   const netname = url.searchParams.get('netname');
   const rawBounty = url.searchParams.get('bounty') ?? '';
   const rawClaim = url.searchParams.get('claim') ?? '';
-  const imageFormat = url.searchParams.get('imageFormat') === 'preview' ? 'preview' : 'og';
+  const rawFormat = url.searchParams.get('imageFormat');
+  const imageFormat = rawFormat === 'preview' ? 'preview' : 'og';
 
   if (
     !netname ||
     !Object.prototype.hasOwnProperty.call(chains, netname) ||
-    !/^\d{1,12}$/.test(rawBounty) ||
-    !/^[1-9]\d{0,11}$/.test(rawClaim)
+    !/^(0|[1-9]\d{0,9})$/.test(rawBounty) ||
+    !/^[1-9]\d{0,9}$/.test(rawClaim) ||
+    (rawFormat !== null && rawFormat !== 'og' && rawFormat !== 'preview') ||
+    ['netname', 'bounty', 'claim', 'imageFormat'].some(
+      (key) => url.searchParams.getAll(key).length > 1
+    )
   ) {
     return new Response('Invalid claim URL', { status: 400, headers: { 'Cache-Control': 'no-store' } });
   }
@@ -289,7 +403,8 @@ export async function GET(request: NextRequest) {
   const claimId = Number(rawClaim);
   const net = netname as Netname;
   const chain = chains[net];
-  if (!Number.isSafeInteger(bountyId) || !Number.isSafeInteger(claimId)) {
+  if (!Number.isSafeInteger(bountyId) || !Number.isSafeInteger(claimId) ||
+      bountyId > MAX_DB_ID || claimId > MAX_DB_ID) {
     return new Response('Invalid claim ID', { status: 400, headers: { 'Cache-Control': 'no-store' } });
   }
 
@@ -300,6 +415,7 @@ export async function GET(request: NextRequest) {
         bountyId,
         chainId: chain.id,
         ban: { none: {} },
+        bounty: { is: { ban: { none: {} } } },
       },
       select: {
         id: true,
@@ -332,8 +448,9 @@ export async function GET(request: NextRequest) {
     const input = defaultImageUrl.searchParams;
     const title = input.get('title');
     const amount = input.get('amount');
-    const currencyRate = Number(input.get('currencyRate'));
-    if (!title || !amount || !Number.isFinite(currencyRate)) {
+    const rawCurrencyRate = input.get('currencyRate');
+    const currencyRate = Number(rawCurrencyRate);
+    if (!title || !amount || rawCurrencyRate === null || !Number.isFinite(currencyRate)) {
       return new Response('Bounty preview data unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
 
@@ -345,40 +462,60 @@ export async function GET(request: NextRequest) {
       participants: [],
     };
 
-    const claimImage = typeof claim.url === 'string' && claim.url.trim()
-      ? await resolveImage(claim.url)
-      : null;
-
-    // Use the same seed as the homepage claim carousel. Missing, invalid,
-    // unavailable or unsupported media still gets its own claim-specific card.
-    const placeholderSeed = `${chain.id}-${claim.id}-${claim.issuer}`;
-    const claimImageSrc = claimImage?.src ?? getClaimPlaceholderImage(placeholderSeed);
-
     const isPreview = imageFormat === 'preview';
-    const [fontData, claimantProfile] = await Promise.all([
+    const [claimImage, fontData, claimantProfile] = await Promise.all([
+      typeof claim.url === 'string' && claim.url.trim()
+        ? resolveImage(claim.url)
+        : Promise.resolve(null),
       loadFont(),
       loadClaimantProfile(claim.issuer),
     ]);
 
-    return new ImageResponse(
-      createElement(BountyClaimPreviewCard, {
-        bountyData,
-        claimImage: claimImageSrc,
-        claimTitle: claim.title,
-        claimId: claim.id,
-        claimantAddress: claim.issuer,
-        claimantPfpUrl: claimantProfile.pfpUrl,
-        claimantLabel: claimantProfile.label,
-        imageFormat,
-      }),
-      {
-        width: isPreview ? 600 : 1200,
-        height: isPreview ? 400 : 630,
-        fonts: [{ name: 'GeistMono', data: fontData, style: 'normal' }],
-        // Do not cache placeholders from temporary media outages.
-        headers: { 'Cache-Control': claimImage ? CACHE_CONTROL : 'no-store' },
-      }
-    );
+    // Same deterministic seed as the homepage, even for broken media.
+    const placeholderSeed = `${chain.id}-${claim.id}-${claim.issuer}`;
+    const placeholderImage = getClaimPlaceholderImage(placeholderSeed);
+
+    const render = async (claimImageSrc: string, pfpUrl: string | null) => {
+      const image = new ImageResponse(
+        createElement(BountyClaimPreviewCard, {
+          bountyData,
+          claimImage: claimImageSrc,
+          claimTitle: claim.title,
+          claimId: claim.id,
+          claimantAddress: claim.issuer,
+          claimantPfpUrl: pfpUrl,
+          claimantLabel: claimantProfile.label,
+          imageFormat,
+        }),
+        {
+          width: isPreview ? 600 : 1200,
+          height: isPreview ? 400 : 630,
+          fonts: [{ name: 'GeistMono', data: fontData, style: 'normal' }],
+        }
+      );
+      // ImageResponse renders lazily. Await the stream inside the try/catch.
+      return await image.arrayBuffer();
+    };
+
+    let png: ArrayBuffer;
+    let cacheControl = claimImage ? CACHE_CONTROL : PLACEHOLDER_CACHE_CONTROL;
+    try {
+      png = await render(claimImage?.src ?? placeholderImage, claimantProfile.pfpUrl);
+    } catch (error) {
+      if (!claimImage && !claimantProfile.pfpUrl) throw error;
+      // A corrupt or unsupported external image/PFP can still fail in Satori
+      // despite passing the MIME check. Retry once with local generated art.
+      console.warn('Claim OG media render failed; retrying with generated artwork', { net, bountyId, claimId });
+      png = await render(placeholderImage, null);
+      cacheControl = PLACEHOLDER_CACHE_CONTROL;
+    }
+
+    return new Response(png, {
+      headers: {
+        'Content-Type': 'image/png',
+        'Cache-Control': cacheControl,
+      },
+    });
   } catch (error) {
     console.error('Error generating claim OG image:', error);
     return new Response('Failed to generate claim OG image', {
