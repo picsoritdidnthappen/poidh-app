@@ -5,22 +5,46 @@ import { isIP } from 'node:net';
 import prisma from 'prisma/prisma';
 import { chains } from '@/utils/config';
 import { generateMetadataForBounty } from '@/utils/generateMetadata';
-import type { Netname } from '@/utils/types';
+import BountyClaimPreviewCard from '@/components/og/BountyClaimPreviewCard';
+import type { BountyPreviewData } from '@/components/og/BountyPreviewCard';
+import type { ChainId, Netname } from '@/utils/types';
 
 export const runtime = 'nodejs';
 
-const WIDTH = 1200;
-const HEIGHT = 630;
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
 const MAX_JSON_BYTES = 512 * 1024;
 const CACHE_CONTROL = 'public, s-maxage=3600, stale-while-revalidate=86400';
+const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://poidh.xyz').replace(/\/$/, '');
 
-// Do not allow arbitrary IPs, credentials or cleartext HTTP in a URL supplied
-// by a claimant. Never follow redirects to a new (potentially unsafe) host.
+let fontPromise: Promise<ArrayBuffer> | null = null;
+
+function loadFont(): Promise<ArrayBuffer> {
+  if (!fontPromise) {
+    // This route sits one directory higher than /api/og/bounty/route.tsx.
+    const fontUrl = new URL('../../../../public/fonts/GeistMono-Regular.ttf', import.meta.url);
+    fontPromise = fetch(fontUrl)
+      .then((response) => {
+        if (!response.ok) {
+          throw new Error(`Failed to load GeistMono font: ${response.status}`);
+        }
+        return response.arrayBuffer();
+      })
+      .catch((error) => {
+        fontPromise = null;
+        throw error;
+      });
+  }
+  return fontPromise;
+}
+
+// Claim images may be hosted externally. Reject obvious local/internal URLs,
+// credentials, non-HTTPS schemes, IP literals, and redirects before fetching.
 function publicHttpsUrl(value: string, base?: string): string | null {
-  const input = value.trim().startsWith('ipfs://')
-    ? `https://gateway.pinata.cloud/ipfs/${value.trim().slice(7)}`
-    : value.trim();
+  const trimmed = value.trim();
+  const input = trimmed.startsWith('ipfs://')
+    ? `https://gateway.pinata.cloud/ipfs/${trimmed.slice(7)}`
+    : trimmed;
+
   try {
     const url = new URL(input, base);
     const hostname = url.hostname.toLowerCase();
@@ -48,8 +72,11 @@ async function fetchBounded(url: string, maxBytes: number) {
   const response = await fetch(url, {
     redirect: 'error',
     signal: AbortSignal.timeout(5000),
-    headers: { Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,application/json' },
+    headers: {
+      Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,application/json',
+    },
   });
+
   if (!response.ok || !response.body) return null;
   const announcedLength = Number(response.headers.get('content-length'));
   if (announcedLength > maxBytes) return null;
@@ -67,6 +94,7 @@ async function fetchBounded(url: string, maxBytes: number) {
     }
     chunks.push(value);
   }
+
   return {
     bytes: Buffer.concat(chunks.map((chunk) => Buffer.from(chunk))),
     contentType: (response.headers.get('content-type') ?? '').toLowerCase(),
@@ -74,19 +102,32 @@ async function fetchBounded(url: string, maxBytes: number) {
 }
 
 function supportedMime(bytes: Buffer): string | null {
-  if (bytes.length >= 8 && bytes.subarray(0, 8).equals(Buffer.from([137,80,78,71,13,10,26,10]))) return 'image/png';
-  if (bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) return 'image/jpeg';
-  if (bytes.length >= 12 && bytes.toString('ascii',0,4) === 'RIFF' && bytes.toString('ascii',8,12) === 'WEBP') return 'image/webp';
-  if (bytes.length >= 6 && ['GIF87a','GIF89a'].includes(bytes.toString('ascii',0,6))) return 'image/gif';
+  if (
+    bytes.length >= 8 &&
+    bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+  ) return 'image/png';
+  if (bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) {
+    return 'image/jpeg';
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes.toString('ascii', 0, 4) === 'RIFF' &&
+    bytes.toString('ascii', 8, 12) === 'WEBP'
+  ) return 'image/webp';
+  if (bytes.length >= 6 && ['GIF87a', 'GIF89a'].includes(bytes.toString('ascii', 0, 6))) {
+    return 'image/gif';
+  }
   return null;
 }
 
 async function resolveImage(rawUri: string): Promise<{ src: string; mime: string; bytes: Buffer } | null> {
   const url = publicHttpsUrl(rawUri);
   if (!url) return null;
+
   try {
     let response = await fetchBounded(url, MAX_IMAGE_BYTES);
     if (!response) return null;
+
     let mime = supportedMime(response.bytes);
     if (!mime && (response.contentType.includes('json') || response.bytes.length <= MAX_JSON_BYTES)) {
       try {
@@ -101,6 +142,7 @@ async function resolveImage(rawUri: string): Promise<{ src: string; mime: string
         return null;
       }
     }
+
     if (!mime) return null;
     return {
       src: `data:${mime};base64,${response.bytes.toString('base64')}`,
@@ -129,132 +171,105 @@ export async function GET(request: NextRequest) {
   const netname = url.searchParams.get('netname');
   const rawBounty = url.searchParams.get('bounty') ?? '';
   const rawClaim = url.searchParams.get('claim') ?? '';
+  const imageFormat = url.searchParams.get('imageFormat') === 'preview' ? 'preview' : 'og';
+
   if (
     !netname ||
     !Object.prototype.hasOwnProperty.call(chains, netname) ||
     !/^\d{1,12}$/.test(rawBounty) ||
     !/^[1-9]\d{0,11}$/.test(rawClaim)
   ) {
-    return new Response('Invalid claim', { status: 400 });
+    return new Response('Invalid claim URL', { status: 400, headers: { 'Cache-Control': 'no-store' } });
   }
 
   const bountyId = Number(rawBounty);
   const claimId = Number(rawClaim);
   const net = netname as Netname;
   const chain = chains[net];
-
-  const claim = await prisma.claims.findFirst({
-    where: {
-      id: claimId,
-      bountyId,
-      chainId: chain.id,
-      ban: { none: {} },
-    },
-    select: { id: true, title: true, url: true },
-  });
-  if (!claim) return new Response('Claim not found', { status: 404 });
-
-  // Reuse the standard bounty OG image as the design foundation.
-  const metadata = await generateMetadataForBounty({
-    params: { id: String(bountyId), netname: net },
-  });
-  const originalOgUrl = metadataImageUrl(metadata.openGraph?.images);
-  const appOrigin = new URL(process.env.NEXT_PUBLIC_APP_URL || 'https://poidh.xyz').origin;
-  const baseImage = originalOgUrl && new URL(originalOgUrl, appOrigin).origin === appOrigin
-    ? await resolveImage(originalOgUrl)
-    : null;
-  const claimImage = await resolveImage(claim.url);
-
-  // If the image is unavailable, keep the original bounty card rather than
-  // publishing a misleading placeholder as a claim image.
-  if (!claimImage && baseImage) {
-    return new Response(new Uint8Array(baseImage.bytes), {
-      headers: { 'Content-Type': baseImage.mime, 'Cache-Control': CACHE_CONTROL },
-    });
+  if (!Number.isSafeInteger(bountyId) || !Number.isSafeInteger(claimId)) {
+    return new Response('Invalid claim ID', { status: 400, headers: { 'Cache-Control': 'no-store' } });
   }
 
-  const baseLayer = baseImage
-    ? createElement('img', {
-        src: baseImage.src,
-        alt: 'Bounty card',
-        width: WIDTH,
-        height: HEIGHT,
-        style: { position: 'absolute', top: 0, left: 0, width: WIDTH, height: HEIGHT },
-      })
-    : createElement(
-        'div',
-        { style: { display: 'flex', flexDirection: 'column', padding: 72 } },
-        createElement('div', { style: { fontWeight: 900, fontSize: 72 } }, 'poidh'),
-        createElement('div', { style: { fontSize: 42, marginTop: 45 } }, `claim #${claim.id}`)
-      );
-
-  const claimLayer = claimImage
-    ? createElement(
-        'div',
-        {
-          style: {
-            display: 'flex',
-            position: 'absolute',
-            right: 48,
-            top: 88,
-            width: 430,
-            height: 445,
-            padding: 10,
-            border: '5px solid #fff',
-            borderRadius: 24,
-            backgroundColor: '#163a55',
-            boxShadow: '0 12px 30px rgba(0,0,0,0.45)',
-          },
-        },
-        createElement('img', {
-          src: claimImage.src,
-          alt: claim.title,
-          width: 400,
-          height: 415,
-          style: { width: '100%', height: '100%', objectFit: 'contain', borderRadius: 12 },
-        })
-      )
-    : null;
-
-  const labelLayer = createElement(
-    'div',
-    {
-      style: {
-        position: 'absolute',
-        right: 60,
-        top: 28,
-        display: 'flex',
-        fontSize: 29,
-        fontWeight: 800,
-        padding: '8px 19px',
-        borderRadius: 12,
-        backgroundColor: '#f15e5f',
+  try {
+    const claim = await prisma.claims.findFirst({
+      where: {
+        id: claimId,
+        bountyId,
+        chainId: chain.id,
+        ban: { none: {} },
       },
-    },
-    `claim #${claim.id}`
-  );
+      select: { id: true, url: true },
+    });
 
-  const imageTree = createElement(
-    'div',
-    {
-      style: {
-        display: 'flex',
-        width: WIDTH,
-        height: HEIGHT,
-        position: 'relative',
-        backgroundColor: '#0b3153',
-        color: '#fff',
-        overflow: 'hidden',
-      },
-    },
-    baseLayer,
-    claimLayer,
-    labelLayer
-  );
+    if (!claim) {
+      return new Response('Claim not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
+    }
 
-  return new ImageResponse(imageTree, {
-    width: WIDTH,
-    height: HEIGHT,
-    headers: { 'Cache-Control': CACHE_CONTROL },
-  });
+    // This is the exact data source used by the ordinary bounty OG card.
+    // Parsing the generated URL preserves the same title, reward and USD rate.
+    const metadata = await generateMetadataForBounty({
+      params: { id: String(bountyId), netname: net },
+    });
+    const defaultOgUrl = metadataImageUrl(metadata.openGraph?.images);
+    if (!defaultOgUrl) {
+      return new Response('Bounty metadata unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    const defaultImageUrl = new URL(defaultOgUrl, APP_URL);
+    if (defaultImageUrl.origin !== new URL(APP_URL).origin ||
+        defaultImageUrl.pathname !== '/api/og/bounty') {
+      return new Response('Bounty OG image unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    const input = defaultImageUrl.searchParams;
+    const title = input.get('title');
+    const amount = input.get('amount');
+    const currencyRate = Number(input.get('currencyRate'));
+    if (!title || !amount || !Number.isFinite(currencyRate)) {
+      return new Response('Bounty preview data unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    const bountyData: BountyPreviewData = {
+      title,
+      amount,
+      chainId: chain.id as ChainId,
+      currencyRate,
+      participants: [],
+    };
+
+    const claimImage = await resolveImage(claim.url);
+    if (!claimImage) {
+      // A video, unavailable remote image, or unsupported format should
+      // not produce an empty or misleading claim-specific card.
+      const originalImage = await resolveImage(defaultImageUrl.toString());
+      if (originalImage) {
+        return new Response(new Uint8Array(originalImage.bytes), {
+          headers: { 'Content-Type': originalImage.mime, 'Cache-Control': 'no-store' },
+        });
+      }
+      return new Response('Claim image unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
+
+    const isPreview = imageFormat === 'preview';
+    const fontData = await loadFont();
+    return new ImageResponse(
+      createElement(BountyClaimPreviewCard, {
+        bountyData,
+        claimImage: claimImage.src,
+        imageFormat,
+      }),
+      {
+        width: isPreview ? 600 : 1200,
+        height: isPreview ? 400 : 630,
+        fonts: [{ name: 'GeistMono', data: fontData, style: 'normal' }],
+        headers: { 'Cache-Control': CACHE_CONTROL },
+      }
+    );
+  } catch (error) {
+    console.error('Error generating claim OG image:', error);
+    return new Response('Failed to generate claim OG image', {
+      status: 503,
+      headers: { 'Cache-Control': 'no-store' },
+    });
+  }
 }
