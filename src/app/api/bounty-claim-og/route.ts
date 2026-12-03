@@ -6,6 +6,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import prisma from 'prisma/prisma';
 import { chains } from '@/utils/config';
+import { resolveHumanReadableNames } from '@/utils/web3';
 import { generateMetadataForBounty } from '@/utils/generateMetadata';
 import BountyClaimPreviewCard from '@/components/og/BountyClaimPreviewCard';
 import type { BountyPreviewData } from '@/components/og/BountyPreviewCard';
@@ -166,18 +167,19 @@ function metadataImageUrl(images: unknown): string | null {
 
 
 /**
- * Use the same Farcaster identity lookup as the existing bounty OG route.
- * Failure is non-fatal: an address-based avatar can still render.
+ * This is the existing bounty OG name-resolution order, applied to
+ * one claimant address instead of a list of contributor addresses.
+ * Farcaster username -> ENS/.wei/etc -> shortened wallet.
  */
 async function loadClaimantProfile(address: string): Promise<{
   label: string;
   pfpUrl: string | null;
 }> {
-  const fallback = {
-    label: `${address.slice(0, 6)}...${address.slice(-4)}`,
-    pfpUrl: null as string | null,
-  };
+  const fallbackLabel = `${address.slice(0, 6)}...${address.slice(-4)}`;
+  let farcasterTag: string | null = null;
+  let farcasterPfpUrl: string | null = null;
 
+  // Same neynar.usersData endpoint and response fields as /api/og/bounty.
   try {
     const response = await fetch(
       `${APP_URL}/api/trpc/neynar.usersData?input=${encodeURIComponent(
@@ -185,31 +187,54 @@ async function loadClaimantProfile(address: string): Promise<{
       )}`,
       { next: { revalidate: 300 } }
     );
+    if (response.ok) {
+      const json = await response.json();
+      const users: Array<{
+        address: string;
+        farcasterTag: string | null;
+        pfpUrl: string | null;
+      }> = json?.result?.data?.json ?? [];
 
-    if (!response.ok) return fallback;
-
-    const json = await response.json();
-    const users: Array<{
-      address: string;
-      farcasterTag: string | null;
-      pfpUrl: string | null;
-    }> = json?.result?.data?.json ?? [];
-
-    const user = users.find(
-      (entry) => entry.address.toLowerCase() === address.toLowerCase()
-    );
-    if (!user) return fallback;
-
-    // Convert external avatar images to bounded data URLs, just like the
-    // claim image itself, so a broken remote avatar cannot break OG rendering.
-    const pfpImage = user.pfpUrl ? await resolveImage(user.pfpUrl) : null;
-    return {
-      label: user.farcasterTag || fallback.label,
-      pfpUrl: pfpImage?.src ?? null,
-    };
+      const user = Array.isArray(users)
+        ? users.find(
+            (entry) =>
+              typeof entry?.address === 'string' &&
+              entry.address.toLowerCase() === address.toLowerCase()
+          )
+        : undefined;
+      if (user) {
+        farcasterTag =
+          typeof user.farcasterTag === 'string' && user.farcasterTag.length > 0
+            ? user.farcasterTag
+            : null;
+        farcasterPfpUrl =
+          typeof user.pfpUrl === 'string' && user.pfpUrl.length > 0
+            ? user.pfpUrl
+            : null;
+      }
+    }
   } catch {
-    return fallback;
+    // Non-fatal, like the existing bounty OG Farcaster lookup.
   }
+
+  // Match BountyPreviewCard's resolveHumanReadableNames fallback.
+  let resolvedName: string | null = null;
+  if (!farcasterTag) {
+    try {
+      const names = await resolveHumanReadableNames([address]);
+      const match = names?.[address];
+      resolvedName = typeof match === 'string' && match.length > 0 ? match : null;
+    } catch {
+      // A name-service outage must not break claim image generation.
+    }
+  }
+
+  // Keep the OG renderer from depending on a third-party avatar fetch.
+  const avatar = farcasterPfpUrl ? await resolveImage(farcasterPfpUrl) : null;
+  return {
+    label: farcasterTag ?? resolvedName ?? fallbackLabel,
+    pfpUrl: avatar?.src ?? null,
+  };
 }
 
 export async function GET(request: NextRequest) {
