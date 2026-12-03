@@ -292,6 +292,40 @@ export const claimsRouter = {
       return claim;
     }),
 
+  findCreatedByTransaction: baseProcedure
+    .input(
+      z.object({
+        txHash: z.string().regex(/^0x[a-fA-F0-9]{64}$/),
+        chainId: z.number().int().positive(),
+        bountyId: z.number().int().nonnegative(),
+        onChainId: z.number().int().nonnegative(),
+      })
+    )
+    .query(async ({ input }) => {
+      const transaction = await prisma.transactions.findFirst({
+        where: {
+          tx: input.txHash.toLowerCase(),
+          chainId: input.chainId,
+          bountyId: input.bountyId,
+          action: 'claim created',
+          claim: {
+            is: {
+              onChainId: input.onChainId,
+            },
+          },
+        },
+        select: {
+          claim: {
+            select: {
+              id: true,
+            },
+          },
+        },
+      });
+  
+      return transaction?.claim ?? null;
+    }),
+
   isCreated: baseProcedure
     .input(z.object({ chainId: z.number(), id: z.number() }))
     .query(async ({ input }) => {
