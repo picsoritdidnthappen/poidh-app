@@ -14,16 +14,18 @@ export default function BountyClaimPreviewCard({
   claimImage,
   claimTitle,
   claimId,
-  claimantAddress,
   claimantLabel,
+  claimantAddress,
   claimantPfpUrl,
   imageFormat = 'og',
+  showClaimByline = true,
 }: {
   bountyData: BountyPreviewData;
   claimImage: string;
   claimTitle: string;
   claimId: number;
   claimantAddress: string;
+  showClaimByline?: boolean;
   claimantPfpUrl?: string | null;
   claimantLabel?: string | null;
   imageFormat?: 'og' | 'preview';
@@ -32,9 +34,16 @@ export default function BountyClaimPreviewCard({
   const isPreview = imageFormat === 'preview';
   const imageSize = isPreview ? 270 : 470;
   const avatarSize = isPreview ? 34 : 54;
-  const displayName =
-    claimantLabel?.trim() ||
-    `${claimantAddress.slice(0, 6)}...${claimantAddress.slice(-4)}`;
+  const fallbackAddress = typeof claimantAddress === 'string' && claimantAddress.length >= 10
+    ? `${claimantAddress.slice(0, 6)}...${claimantAddress.slice(-4)}`
+    : 'unknown';
+  const preferredName = typeof claimantLabel === 'string' && claimantLabel.trim()
+    ? claimantLabel.trim()
+    : fallbackAddress;
+  const maxNameLength = isPreview ? 13 : 24;
+  const shortName = preferredName.length > maxNameLength
+    ? `${preferredName.slice(0, maxNameLength - 3)}...`
+    : preferredName;
 
   return (
     <div
@@ -78,22 +87,18 @@ export default function BountyClaimPreviewCard({
           {bountyData.title}
         </h3>
 
-        {/* Claim context: visible on the card without opening the link. */}
-        <div
-          style={{
-            display: 'flex',
-            marginTop: isPreview ? '8px' : '14px',
-            fontSize: isPreview ? '15px' : '23px',
-            fontWeight: 400,
-            lineHeight: 1.3,
-            color: 'rgba(255,255,255,0.85)',
-            whiteSpace: 'nowrap',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-          }}
-        >
-          {`claim #${claimId} by ${displayName}`}
-        </div>
+        {showClaimByline ? (
+          <div
+            style={{
+              display: 'flex',
+              marginTop: isPreview ? '8px' : '14px',
+              fontSize: isPreview ? '13px' : '21px',
+              color: '#eaf4ff',
+            }}
+          >
+            {`claim #${claimId} by ${shortName}`}
+          </div>
+        ) : null}
 
         <div
           style={{
