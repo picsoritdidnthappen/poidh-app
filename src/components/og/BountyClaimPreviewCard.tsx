@@ -182,7 +182,6 @@ export default function BountyClaimPreviewCard({
         >
           <div
             style={{
-              display: 'flex',
               fontSize: isPreview ? '16px' : '28px',
               lineHeight: 1.08,
               fontWeight: 700,
