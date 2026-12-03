@@ -321,24 +321,57 @@ export async function GET(request: NextRequest) {
       loadClaimantProfile(claim.issuer),
     ]);
 
-    return new ImageResponse(
-      createElement(BountyClaimPreviewCard, {
-        bountyData,
-        claimImage: claimImage.src,
-        claimTitle: claim.title,
-        claimId: claim.id,
-        claimantAddress: claim.issuer,
-        claimantPfpUrl: claimantProfile.pfpUrl,
-        claimantLabel: claimantProfile.label,
-        imageFormat,
-      }),
-      {
-        width: isPreview ? 600 : 1200,
-        height: isPreview ? 400 : 630,
-        fonts: [{ name: 'GeistMono', data: fontData, style: 'normal' }],
-        headers: { 'Cache-Control': CACHE_CONTROL },
+    // Force image rendering before returning the response: otherwise Satori
+    // errors occur while the response streams and bypass this route's catch.
+    const renderCard = async (showClaimByline: boolean): Promise<Uint8Array> => {
+      const rendered = new ImageResponse(
+        createElement(BountyClaimPreviewCard, {
+          bountyData,
+          claimImage: claimImage.src,
+          claimTitle: claim.title,
+          claimId: claim.id,
+          claimantAddress: claim.issuer,
+          claimantPfpUrl: claimantProfile.pfpUrl,
+          claimantLabel: claimantProfile.label,
+          imageFormat,
+          showClaimByline,
+        }),
+        {
+          width: isPreview ? 600 : 1200,
+          height: isPreview ? 400 : 630,
+          fonts: [{ name: 'GeistMono', data: fontData.slice(0), style: 'normal' }],
+        }
+      );
+      return new Uint8Array(await rendered.arrayBuffer());
+    };
+
+    try {
+      const png = await renderCard(true);
+      return new Response(png, {
+        headers: { 'Content-Type': 'image/png', 'Cache-Control': CACHE_CONTROL },
+      });
+    } catch (bylineError) {
+      console.error('Claim OG byline failed; retrying prior layout:', bylineError);
+
+      try {
+        const png = await renderCard(false);
+        return new Response(png, {
+          headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' },
+        });
+      } catch (fallbackError) {
+        console.error('Claim OG fallback failed; using ordinary bounty card:', fallbackError);
+        const originalImage = await resolveImage(defaultImageUrl.toString());
+        if (originalImage) {
+          return new Response(new Uint8Array(originalImage.bytes), {
+            headers: {
+              'Content-Type': originalImage.mime,
+              'Cache-Control': 'no-store',
+            },
+          });
+        }
+        throw fallbackError;
       }
-    );
+    }
   } catch (error) {
     console.error('Error generating claim OG image:', error);
     return new Response('Failed to generate claim OG image', {
