@@ -17,6 +17,7 @@ type PageProps = {
 const APP_URL = (
   process.env.NEXT_PUBLIC_APP_URL || 'https://poidh.xyz'
 ).replace(/\/$/, '');
+const MAX_DB_ID = 2147483647;
 
 export async function generateMetadata({
   params,
@@ -25,7 +26,12 @@ export async function generateMetadata({
   const rawClaimId = searchParams?.claim;
 
   // Leave layout.tsx in charge of metadata for ordinary bounty links.
-  if (typeof rawClaimId !== 'string' || !/^[1-9]\d{0,11}$/.test(rawClaimId)) {
+  if (typeof rawClaimId !== 'string' || !/^[1-9]\d{0,9}$/.test(rawClaimId)) {
+    return {};
+  }
+
+  if (!Object.prototype.hasOwnProperty.call(chains, params.netname) ||
+      !/^(0|[1-9]\d{0,9})$/.test(params.id)) {
     return {};
   }
 
@@ -37,19 +43,20 @@ export async function generateMetadata({
     !chain ||
     !Number.isSafeInteger(claimId) ||
     !Number.isSafeInteger(bountyId) ||
-    bountyId < 0
+    claimId > MAX_DB_ID ||
+    bountyId > MAX_DB_ID
   ) {
     return {};
   }
 
-  // A claim from another bounty/chain or a banned claim must not receive
-  // a claim-specific card; those links retain normal bounty metadata.
+  // Only public claims on public parent bounties receive claim-specific cards.
   const claim = await prisma.claims.findFirst({
     where: {
       id: claimId,
       bountyId,
       chainId: chain.id,
       ban: { none: {} },
+      bounty: { is: { ban: { none: {} } } },
     },
     select: { id: true, title: true },
   });
@@ -120,7 +127,6 @@ export default async function Bounty({
 }: PageProps) {
   const chain = chains[params.netname as keyof typeof chains];
   const id = Number(params.id);
-
   // Load the main bounty data on the server so it's in the first HTML
   // instead of popping in and pushing the page down
   if (chain && params.netname !== 'degen' && !Number.isNaN(id)) {
@@ -141,7 +147,6 @@ export default async function Bounty({
       ),
     ]);
   }
-
   return (
     <HydrateClient>
       <BountyPage params={params} searchParams={searchParams} />
