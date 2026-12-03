@@ -11,7 +11,7 @@ import prisma from 'prisma/prisma';
 import { chains } from '@/utils/config';
 import { resolveHumanReadableNames } from '@/utils/web3';
 import { generateMetadataForBounty } from '@/utils/generateMetadata';
-import BountyClaimPreviewCard from '@/components/og/BountyClaimPreviewCard';
+import BountyClaimPreviewCard, { getClaimImageLayout } from '@/components/og/BountyClaimPreviewCard';
 import type { BountyPreviewData } from '@/components/og/BountyPreviewCard';
 import type { ChainId, Netname } from '@/utils/types';
 
@@ -294,6 +294,92 @@ function getClaimPlaceholderImage(seed: string): string {
   return `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`;
 }
 
+async function frostClaimImage(
+  image: { src: string; bytes: Buffer },
+  imageFormat: 'og' | 'preview'
+): Promise<{ src: string; hasFrosting: boolean }> {
+  try {
+    const { default: sharp } = await import('sharp');
+    const { imageSize, borderSize, captionHeight } = getClaimImageLayout(imageFormat);
+    const size = imageSize - borderSize * 2;
+    const fadeHeight = Math.min(size, Math.round(captionHeight * 56 / 40));
+    const sigma = 7 * size / 176;
+
+    // Crop first, matching the centered object-fit: cover used on the homepage.
+    // Flatten transparent artwork against the card's existing image background.
+    // Decode only the first frame of animated media and cap decoded pixels.
+    const square = await sharp(image.bytes, {
+      animated: false,
+      limitInputPixels: 25_000_000,
+    })
+      .timeout({ seconds: 5 })
+      .rotate()
+      .resize(size, size, { fit: 'cover', position: 'centre' })
+      .flatten({ background: '#163a55' })
+      .png()
+      .toBuffer();
+
+    // Render the homepage's bottom fade: transparent at the top, white 8%
+    // halfway down, black 20% at the bottom. Use premultiplied-alpha
+    // interpolation for the white-to-black transition.
+    const fade = Buffer.alloc(size * fadeHeight * 4);
+    for (let y = 0; y < fadeHeight; y++) {
+      const t = y / (fadeHeight - 1);
+      const white = t <= 0.5 ? 0.08 * t * 2 : 0.08 * (2 - t * 2);
+      const black = t <= 0.5 ? 0 : 0.20 * (t * 2 - 1);
+      const alpha = white + black;
+      const gray = alpha > 0 ? Math.round(255 * white / alpha) : 0;
+      for (let x = 0; x < size; x++) {
+        const offset = (y * size + x) * 4;
+        fade[offset] = gray;
+        fade[offset + 1] = gray;
+        fade[offset + 2] = gray;
+        fade[offset + 3] = Math.round(255 * alpha);
+      }
+    }
+
+    const faded = await sharp(square)
+      .composite([{
+        input: fade,
+        raw: { width: size, height: fadeHeight, channels: 4 },
+        top: size - fadeHeight,
+        left: 0,
+      }])
+      .png()
+      .toBuffer();
+
+    // Blur the entire faded square first so the strip samples neighboring
+    // pixels above it, just like a browser backdrop-filter. Crop afterward.
+    const blurred = await sharp(faded).blur(sigma).png().toBuffer();
+    const strip = await sharp(blurred)
+      .extract({ left: 0, top: size - captionHeight, width: size, height: captionHeight })
+      .composite([{
+        input: {
+          create: {
+            width: size,
+            height: captionHeight,
+            channels: 4,
+            background: { r: 255, g: 255, b: 255, alpha: 0.14 },
+          },
+        },
+      }])
+      .png()
+      .toBuffer();
+
+    const frosted = await sharp(faded)
+      .composite([{ input: strip, left: 0, top: size - captionHeight }])
+      .png()
+      .toBuffer();
+
+    return { src: `data:image/png;base64,${frosted.toString('base64')}`, hasFrosting: true };
+  } catch (error) {
+    // Signal processing failure. The caller retries with trusted local art
+    // instead of passing potentially oversized/corrupt external bytes to Satori.
+    console.warn('Claim OG frosting failed:', error);
+    return { src: image.src, hasFrosting: false };
+  }
+}
+
 function metadataImageUrl(images: unknown): string | null {
   const first = Array.isArray(images) ? images[0] : images;
   if (typeof first === 'string') return first;
@@ -475,11 +561,22 @@ export async function GET(request: NextRequest) {
     const placeholderSeed = `${chain.id}-${claim.id}-${claim.issuer}`;
     const placeholderImage = getClaimPlaceholderImage(placeholderSeed);
 
-    const render = async (claimImageSrc: string, pfpUrl: string | null) => {
+    // The placeholder is a locally generated SVG, not untrusted SVG input.
+    const placeholderMedia = {
+      src: placeholderImage,
+      bytes: Buffer.from(placeholderImage.slice(placeholderImage.indexOf(',') + 1), 'base64'),
+    };
+
+    const render = async (media: { src: string; bytes: Buffer }, pfpUrl: string | null) => {
+      const prepared = await frostClaimImage(media, imageFormat);
+      if (!prepared.hasFrosting && media !== placeholderMedia) {
+        throw new Error('Claim image preprocessing failed');
+      }
       const image = new ImageResponse(
         createElement(BountyClaimPreviewCard, {
           bountyData,
-          claimImage: claimImageSrc,
+          claimImage: prepared.src,
+          claimImageHasFrosting: prepared.hasFrosting,
           claimTitle: claim.title,
           claimId: claim.id,
           claimantAddress: claim.issuer,
@@ -500,13 +597,13 @@ export async function GET(request: NextRequest) {
     let png: ArrayBuffer;
     let cacheControl = claimImage ? CACHE_CONTROL : PLACEHOLDER_CACHE_CONTROL;
     try {
-      png = await render(claimImage?.src ?? placeholderImage, claimantProfile.pfpUrl);
+      png = await render(claimImage ?? placeholderMedia, claimantProfile.pfpUrl);
     } catch (error) {
       if (!claimImage && !claimantProfile.pfpUrl) throw error;
       // A corrupt or unsupported external image/PFP can still fail in Satori
       // despite passing the MIME check. Retry once with local generated art.
       console.warn('Claim OG media render failed; retrying with generated artwork', { net, bountyId, claimId });
-      png = await render(placeholderImage, null);
+      png = await render(placeholderMedia, null);
       cacheControl = PLACEHOLDER_CACHE_CONTROL;
     }
 
