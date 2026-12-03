@@ -13,6 +13,8 @@ export default function BountyClaimPreviewCard({
   bountyData,
   claimImage,
   claimTitle,
+  claimId,
+  claimantLabel,
   claimantAddress,
   claimantPfpUrl,
   imageFormat = 'og',
@@ -20,6 +22,7 @@ export default function BountyClaimPreviewCard({
   bountyData: BountyPreviewData;
   claimImage: string;
   claimTitle: string;
+  claimId: number;
   claimantAddress: string;
   claimantPfpUrl?: string | null;
   claimantLabel?: string | null;
@@ -29,6 +32,14 @@ export default function BountyClaimPreviewCard({
   const isPreview = imageFormat === 'preview';
   const imageSize = isPreview ? 270 : 470;
   const avatarSize = isPreview ? 34 : 54;
+  const defaultName = `${claimantAddress.slice(0, 6)}...${claimantAddress.slice(-4)}`;
+  const userName = typeof claimantLabel === 'string' && claimantLabel.length > 0
+    ? claimantLabel
+    : defaultName;
+  const maxNameChars = isPreview ? 14 : 24;
+  const shortName = userName.length > maxNameChars
+    ? `${userName.slice(0, maxNameChars - 3)}...`
+    : userName;
 
   return (
     <div
@@ -67,9 +78,21 @@ export default function BountyClaimPreviewCard({
             WebkitBoxOrient: 'vertical',
             wordWrap: 'break-word',
             textOverflow: 'ellipsis',
+            whiteSpace: 'pre-wrap',
           }}
         >
           {bountyData.title}
+          <span
+            style={{
+              fontSize: isPreview ? '13px' : '21px',
+              fontWeight: 400,
+              lineHeight: 1.2,
+              color: '#eaf4ff',
+              whiteSpace: 'pre-wrap',
+            }}
+          >
+            {`\nclaim #${claimId} by ${shortName}`}
+          </span>
         </h3>
 
         <div
