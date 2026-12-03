@@ -153,6 +153,38 @@ async function resolveImage(rawUri: string): Promise<{ src: string; mime: string
   }
 }
 
+// Match getGenerativePlaceholderImageUrl in ClaimMediaParts.tsx.
+// That module is client-only; keep this server-side equivalent dependency-free.
+function getClaimPlaceholderImage(seed: string): string {
+  let hash = 0;
+  for (let i = 0; i < seed.length; i++) {
+    hash = seed.charCodeAt(i) + ((hash << 5) - hash);
+    hash |= 0;
+  }
+  hash = Math.abs(hash);
+
+  const palette = ['#F45B5B', '#FFD166', '#118AB2', '#7B61FF', '#06D6A0', '#F4A261'];
+  const background = palette[hash % palette.length];
+  const accent1 = palette[(hash + 2) % palette.length];
+  const accent2 = palette[(hash + 4) % palette.length];
+  const vx = (28 + ((hash >> 2) % 38)) * 4;
+  const hy = (30 + ((hash >> 4) % 36)) * 4;
+  const sx = (8 + ((hash >> 6) % 58)) * 4;
+  const sy = (8 + ((hash >> 8) % 58)) * 4;
+
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="400" height="400" viewBox="0 0 400 400">
+    <rect width="400" height="400" fill="${background}"/>
+    <rect x="${vx}" y="0" width="4" height="400" fill="#102A43"/>
+    <rect x="0" y="${hy}" width="400" height="4" fill="#102A43"/>
+    <rect x="${vx}" y="0" width="${400 - vx}" height="${hy}" fill="${accent1}"/>
+    <rect x="${sx}" y="${sy}" width="96" height="96" fill="#102A43"/>
+    <rect x="${sx + 4}" y="${sy + 4}" width="88" height="88" fill="${accent2}"/>
+  </svg>`;
+
+  // Inline trusted, locally generated SVG; no additional network request.
+  return `data:image/svg+xml;base64,${Buffer.from(svg, 'utf8').toString('base64')}`;
+}
+
 function metadataImageUrl(images: unknown): string | null {
   const first = Array.isArray(images) ? images[0] : images;
   if (typeof first === 'string') return first;
@@ -313,18 +345,14 @@ export async function GET(request: NextRequest) {
       participants: [],
     };
 
-    const claimImage = await resolveImage(claim.url);
-    if (!claimImage) {
-      // A video, unavailable remote image, or unsupported format should
-      // not produce an empty or misleading claim-specific card.
-      const originalImage = await resolveImage(defaultImageUrl.toString());
-      if (originalImage) {
-        return new Response(new Uint8Array(originalImage.bytes), {
-          headers: { 'Content-Type': originalImage.mime, 'Cache-Control': 'no-store' },
-        });
-      }
-      return new Response('Claim image unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
-    }
+    const claimImage = typeof claim.url === 'string' && claim.url.trim()
+      ? await resolveImage(claim.url)
+      : null;
+
+    // Use the same seed as the homepage claim carousel. Missing, invalid,
+    // unavailable or unsupported media still gets its own claim-specific card.
+    const placeholderSeed = `${chain.id}-${claim.id}-${claim.issuer}`;
+    const claimImageSrc = claimImage?.src ?? getClaimPlaceholderImage(placeholderSeed);
 
     const isPreview = imageFormat === 'preview';
     const [fontData, claimantProfile] = await Promise.all([
@@ -335,7 +363,7 @@ export async function GET(request: NextRequest) {
     return new ImageResponse(
       createElement(BountyClaimPreviewCard, {
         bountyData,
-        claimImage: claimImage.src,
+        claimImage: claimImageSrc,
         claimTitle: claim.title,
         claimId: claim.id,
         claimantAddress: claim.issuer,
@@ -347,7 +375,8 @@ export async function GET(request: NextRequest) {
         width: isPreview ? 600 : 1200,
         height: isPreview ? 400 : 630,
         fonts: [{ name: 'GeistMono', data: fontData, style: 'normal' }],
-        headers: { 'Cache-Control': CACHE_CONTROL },
+        // Do not cache placeholders from temporary media outages.
+        headers: { 'Cache-Control': claimImage ? CACHE_CONTROL : 'no-store' },
       }
     );
   } catch (error) {
