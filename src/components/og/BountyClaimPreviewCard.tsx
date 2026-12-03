@@ -29,14 +29,15 @@ export default function BountyClaimPreviewCard({
 }) {
   const chain = getChainById({ chainId: bountyData.chainId });
   const isPreview = imageFormat === 'preview';
-  const imageSize = isPreview ? 270 : 500;
+  // Align the OG artwork optically with the visible logo, not its SVG box.
+  const imageSize = isPreview ? 270 : 532;
   const avatarSize = isPreview ? 34 : 54;
   const outerPadding = isPreview ? 16 : 42;
   const columnGap = isPreview ? 18 : 34;
   const bylineFontSize = isPreview ? 18 : 28;
   const pillPaddingX = isPreview ? 10 : 16;
   const pillPaddingY = isPreview ? 7 : 10;
-  const fallbackName = `${claimantAddress.slice(0, 6)}...${claimantAddress.slice(-4)}`;
+  const fallbackName = claimantAddress.slice(0, 6);
   const displayName =
     typeof claimantLabel === 'string' && claimantLabel.trim().length > 0
       ? claimantLabel.trim()
