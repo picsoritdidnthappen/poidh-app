@@ -207,7 +207,7 @@ async function loadClaimantProfile(address: string): Promise<{
   label: string;
   pfpUrl: string | null;
 }> {
-  const fallbackLabel = `${address.slice(0, 6)}...${address.slice(-4)}`;
+  const fallbackLabel = address.slice(0, 6);
   let farcasterTag: string | null = null;
   let farcasterPfpUrl: string | null = null;
 
