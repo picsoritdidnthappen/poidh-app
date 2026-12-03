@@ -1,4 +1,5 @@
 import { ImageResponse } from 'next/og';
+import { createElement } from 'react';
 import { NextRequest } from 'next/server';
 import { isIP } from 'node:net';
 import prisma from 'prisma/prisma';
@@ -172,75 +173,88 @@ export async function GET(request: NextRequest) {
     });
   }
 
-  return new ImageResponse(
-    (
-      <div
-        style={{
-          display: 'flex',
-          width: WIDTH,
-          height: HEIGHT,
-          position: 'relative',
-          backgroundColor: '#0b3153',
-          color: '#fff',
-          overflow: 'hidden',
-        }}
-      >
-        {baseImage ? (
-          <img
-            src={baseImage.src}
-            alt='Bounty card'
-            width={WIDTH}
-            height={HEIGHT}
-            style={{ position: 'absolute', top: 0, left: 0, width: WIDTH, height: HEIGHT }}
-          />
-        ) : (
-          <div style={{ display:'flex', flexDirection:'column', padding: 72 }}>
-            <div style={{fontWeight:900,fontSize:72}}>poidh</div>
-            <div style={{fontSize:42,marginTop:45}}>claim #{claim.id}</div>
-          </div>
-        )}
-        {claimImage && (
-          <div
-            style={{
-              display: 'flex',
-              position: 'absolute',
-              right: 48,
-              top: 88,
-              width: 430,
-              height: 445,
-              padding: 10,
-              border: '5px solid #fff',
-              borderRadius: 24,
-              backgroundColor: '#163a55',
-              boxShadow: '0 12px 30px rgba(0,0,0,0.45)',
-            }}
-          >
-            <img
-              src={claimImage.src}
-              alt={claim.title}
-              width={400}
-              height={415}
-              style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: 12 }}
-            />
-          </div>
-        )}
-        <div
-          style={{
-            position: 'absolute',
-            right: 60,
-            top: 28,
+  const baseLayer = baseImage
+    ? createElement('img', {
+        src: baseImage.src,
+        alt: 'Bounty card',
+        width: WIDTH,
+        height: HEIGHT,
+        style: { position: 'absolute', top: 0, left: 0, width: WIDTH, height: HEIGHT },
+      })
+    : createElement(
+        'div',
+        { style: { display: 'flex', flexDirection: 'column', padding: 72 } },
+        createElement('div', { style: { fontWeight: 900, fontSize: 72 } }, 'poidh'),
+        createElement('div', { style: { fontSize: 42, marginTop: 45 } }, `claim #${claim.id}`)
+      );
+
+  const claimLayer = claimImage
+    ? createElement(
+        'div',
+        {
+          style: {
             display: 'flex',
-            fontSize: 29,
-            fontWeight: 800,
-            padding: '8px 19px',
-            borderRadius: 12,
-            backgroundColor: '#f15e5f',
-          }}
-        >
-          claim #{claim.id}
-        </div>
-      </div>
-    ),
-    { width: WIDTH, height: HEIGHT, headers: { 'Cache-Control': CACHE_CONTROL } }
+            position: 'absolute',
+            right: 48,
+            top: 88,
+            width: 430,
+            height: 445,
+            padding: 10,
+            border: '5px solid #fff',
+            borderRadius: 24,
+            backgroundColor: '#163a55',
+            boxShadow: '0 12px 30px rgba(0,0,0,0.45)',
+          },
+        },
+        createElement('img', {
+          src: claimImage.src,
+          alt: claim.title,
+          width: 400,
+          height: 415,
+          style: { width: '100%', height: '100%', objectFit: 'contain', borderRadius: 12 },
+        })
+      )
+    : null;
+
+  const labelLayer = createElement(
+    'div',
+    {
+      style: {
+        position: 'absolute',
+        right: 60,
+        top: 28,
+        display: 'flex',
+        fontSize: 29,
+        fontWeight: 800,
+        padding: '8px 19px',
+        borderRadius: 12,
+        backgroundColor: '#f15e5f',
+      },
+    },
+    `claim #${claim.id}`
   );
+
+  const imageTree = createElement(
+    'div',
+    {
+      style: {
+        display: 'flex',
+        width: WIDTH,
+        height: HEIGHT,
+        position: 'relative',
+        backgroundColor: '#0b3153',
+        color: '#fff',
+        overflow: 'hidden',
+      },
+    },
+    baseLayer,
+    claimLayer,
+    labelLayer
+  );
+
+  return new ImageResponse(imageTree, {
+    width: WIDTH,
+    height: HEIGHT,
+    headers: { 'Cache-Control': CACHE_CONTROL },
+  });
 }
