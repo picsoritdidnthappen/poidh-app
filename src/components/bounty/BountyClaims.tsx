@@ -1,19 +1,48 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'next/navigation';
 
 import { trpc } from '@/trpc/client';
 import { useChainInfo } from '@/hooks/useChainInfo';
 import InfiniteScroll from 'react-infinite-scroller';
 import ClaimList, { ClaimListSkeleton } from '../claims/ClaimList';
-import { ClaimViewerProvider } from '../claims/ClaimViewerContext';
+import { ClaimViewerProvider, useClaimViewer } from '../claims/ClaimViewerContext';
 import { CommentsIcon } from '@/components/global/Icons';
 import { ChainId } from '@/utils/types';
 
 const PAGE_SIZE = 9;
 const SKELETON_COUNT = 3;
 
+// Open the linked claim once. Closing its viewer should not reopen it.
+function OpenLinkedClaim({ claimId }: { claimId: number | null }) {
+  const viewer = useClaimViewer();
+  const openedRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    if (
+      claimId === null ||
+      !viewer ||
+      !viewer.claimIds.includes(claimId) ||
+      openedRef.current === claimId
+    ) {
+      return;
+    }
+
+    openedRef.current = claimId;
+    viewer.openClaim(claimId);
+  }, [claimId, viewer]);
+
+  return null;
+}
+
 export default function BountyClaims({ bountyId }: { bountyId: number }) {
   const chain = useChainInfo();
   const [infiniteEnabled, setInfiniteEnabled] = useState(true);
+  const searchParams = useSearchParams();
+  const rawClaimId = searchParams.get('claim');
+  const linkedClaimId =
+    rawClaimId && /^[1-9]\d{0,11}$/.test(rawClaimId)
+      ? Number(rawClaimId)
+      : null;
 
   const claims = trpc.claims.fetchBountyClaims.useInfiniteQuery(
     {
@@ -24,6 +53,19 @@ export default function BountyClaims({ bountyId }: { bountyId: number }) {
     {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
       enabled: !isNaN(bountyId),
+    }
+  );
+
+  // A shared claim may be much older than the first page of claims.
+  // Fetch it directly instead of loading every page in between.
+  const linkedClaim = trpc.claims.fetch.useQuery(
+    {
+      claimId: linkedClaimId ?? 0,
+      chainId: chain.id,
+    },
+    {
+      enabled: linkedClaimId !== null && !isNaN(bountyId),
+      retry: false,
     }
   );
 
@@ -59,13 +101,33 @@ export default function BountyClaims({ bountyId }: { bountyId: number }) {
     }, 1000);
   };
 
-  const loadedClaims =
+  const pageClaims =
     claims.data?.pages.flatMap((page) =>
       (page.items || []).map((item) => ({
         ...item,
         chainId: item.chainId as ChainId,
       }))
     ) ?? [];
+
+  // Only include claims belonging to this bounty on this chain.
+  // Avoid duplicating a claim already present on the page or in voting.
+  const linkedClaimData = linkedClaim.data;
+  const validLinkedClaim =
+    !!linkedClaimData &&
+    linkedClaimData.bountyId === bountyId &&
+    linkedClaimData.chainId === chain.id;
+
+  const extraLinkedClaim =
+    validLinkedClaim &&
+    linkedClaimData &&
+    !pageClaims.some((item) => item.id === linkedClaimData.id) &&
+    linkedClaimData.id !== votingClaim?.id
+      ? { ...linkedClaimData, chainId: linkedClaimData.chainId as ChainId }
+      : null;
+
+  const loadedClaims = extraLinkedClaim
+    ? [extraLinkedClaim, ...pageClaims]
+    : pageClaims;
 
   // Match the ClaimList display order:
   // voting claim first, followed by all other claims.
@@ -121,6 +183,7 @@ export default function BountyClaims({ bountyId }: { bountyId: number }) {
             await claims.fetchNextPage();
           }}
         >
+          <OpenLinkedClaim claimId={validLinkedClaim ? linkedClaimId : null} />
           <InfiniteScroll
             loadMore={async () =>
               infiniteEnabled && (await claims.fetchNextPage())
