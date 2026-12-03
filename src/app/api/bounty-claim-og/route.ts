@@ -7,7 +7,6 @@ import { join } from 'node:path';
 import prisma from 'prisma/prisma';
 import { chains } from '@/utils/config';
 import { generateMetadataForBounty } from '@/utils/generateMetadata';
-import { resolveHumanReadableNames } from '@/utils/web3';
 import BountyClaimPreviewCard from '@/components/og/BountyClaimPreviewCard';
 import type { BountyPreviewData } from '@/components/og/BountyPreviewCard';
 import type { ChainId, Netname } from '@/utils/types';
@@ -167,17 +166,17 @@ function metadataImageUrl(images: unknown): string | null {
 
 
 /**
- * Resolve the public display name for a claim's submitter. Use Farcaster
- * when available, then the site's existing ENS/Wei name resolver, then
- * a shortened address. Avatar retrieval is independent of name fallback.
+ * Use the same Farcaster identity lookup as the existing bounty OG route.
+ * Failure is non-fatal: an address-based avatar can still render.
  */
 async function loadClaimantProfile(address: string): Promise<{
   label: string;
   pfpUrl: string | null;
 }> {
-  const fallbackLabel = `${address.slice(0, 6)}...${address.slice(-4)}`;
-  let farcasterLabel: string | null = null;
-  let pfpUrl: string | null = null;
+  const fallback = {
+    label: `${address.slice(0, 6)}...${address.slice(-4)}`,
+    pfpUrl: null as string | null,
+  };
 
   try {
     const response = await fetch(
@@ -187,43 +186,30 @@ async function loadClaimantProfile(address: string): Promise<{
       { next: { revalidate: 300 } }
     );
 
-    if (response.ok) {
-      const json = await response.json();
-      const users: Array<{
-        address: string;
-        farcasterTag: string | null;
-        pfpUrl: string | null;
-      }> = json?.result?.data?.json ?? [];
+    if (!response.ok) return fallback;
 
-      const user = users.find(
-        (entry) => entry.address.toLowerCase() === address.toLowerCase()
-      );
+    const json = await response.json();
+    const users: Array<{
+      address: string;
+      farcasterTag: string | null;
+      pfpUrl: string | null;
+    }> = json?.result?.data?.json ?? [];
 
-      if (user) {
-        farcasterLabel = user.farcasterTag?.trim() || null;
-        const pfpImage = user.pfpUrl ? await resolveImage(user.pfpUrl) : null;
-        pfpUrl = pfpImage?.src ?? null;
-      }
-    }
+    const user = users.find(
+      (entry) => entry.address.toLowerCase() === address.toLowerCase()
+    );
+    if (!user) return fallback;
+
+    // Convert external avatar images to bounded data URLs, just like the
+    // claim image itself, so a broken remote avatar cannot break OG rendering.
+    const pfpImage = user.pfpUrl ? await resolveImage(user.pfpUrl) : null;
+    return {
+      label: user.farcasterTag || fallback.label,
+      pfpUrl: pfpImage?.src ?? null,
+    };
   } catch {
-    // Profile lookup failure should not prevent card rendering.
+    return fallback;
   }
-
-  if (farcasterLabel) {
-    return { label: farcasterLabel, pfpUrl };
-  }
-
-  try {
-    const resolvedNames = await resolveHumanReadableNames([address]);
-    const name = resolvedNames[address] ?? resolvedNames[address.toLowerCase()];
-    if (name?.trim()) {
-      return { label: name.trim(), pfpUrl };
-    }
-  } catch {
-    // If name resolution is unavailable, show the shortened wallet.
-  }
-
-  return { label: fallbackLabel, pfpUrl };
 }
 
 export async function GET(request: NextRequest) {
@@ -321,57 +307,24 @@ export async function GET(request: NextRequest) {
       loadClaimantProfile(claim.issuer),
     ]);
 
-    // Force image rendering before returning the response: otherwise Satori
-    // errors occur while the response streams and bypass this route's catch.
-    const renderCard = async (showClaimByline: boolean): Promise<Uint8Array> => {
-      const rendered = new ImageResponse(
-        createElement(BountyClaimPreviewCard, {
-          bountyData,
-          claimImage: claimImage.src,
-          claimTitle: claim.title,
-          claimId: claim.id,
-          claimantAddress: claim.issuer,
-          claimantPfpUrl: claimantProfile.pfpUrl,
-          claimantLabel: claimantProfile.label,
-          imageFormat,
-          showClaimByline,
-        }),
-        {
-          width: isPreview ? 600 : 1200,
-          height: isPreview ? 400 : 630,
-          fonts: [{ name: 'GeistMono', data: fontData.slice(0), style: 'normal' }],
-        }
-      );
-      return new Uint8Array(await rendered.arrayBuffer());
-    };
-
-    try {
-      const png = await renderCard(true);
-      return new Response(png, {
-        headers: { 'Content-Type': 'image/png', 'Cache-Control': CACHE_CONTROL },
-      });
-    } catch (bylineError) {
-      console.error('Claim OG byline failed; retrying prior layout:', bylineError);
-
-      try {
-        const png = await renderCard(false);
-        return new Response(png, {
-          headers: { 'Content-Type': 'image/png', 'Cache-Control': 'no-store' },
-        });
-      } catch (fallbackError) {
-        console.error('Claim OG fallback failed; using ordinary bounty card:', fallbackError);
-        const originalImage = await resolveImage(defaultImageUrl.toString());
-        if (originalImage) {
-          return new Response(new Uint8Array(originalImage.bytes), {
-            headers: {
-              'Content-Type': originalImage.mime,
-              'Cache-Control': 'no-store',
-            },
-          });
-        }
-        throw fallbackError;
+    return new ImageResponse(
+      createElement(BountyClaimPreviewCard, {
+        bountyData,
+        claimImage: claimImage.src,
+        claimTitle: claim.title,
+        claimId: claim.id,
+        claimantAddress: claim.issuer,
+        claimantPfpUrl: claimantProfile.pfpUrl,
+        claimantLabel: claimantProfile.label,
+        imageFormat,
+      }),
+      {
+        width: isPreview ? 600 : 1200,
+        height: isPreview ? 400 : 630,
+        fonts: [{ name: 'GeistMono', data: fontData, style: 'normal' }],
+        headers: { 'Cache-Control': CACHE_CONTROL },
       }
-    }
+    );
   } catch (error) {
     console.error('Error generating claim OG image:', error);
     return new Response('Failed to generate claim OG image', {
