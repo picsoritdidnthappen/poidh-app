@@ -81,7 +81,7 @@ export default function BountyClaimPreviewCard({
         {/* Claim context: visible on the card without opening the link. */}
         <div
           style={{
-            display: 'block',
+            display: 'flex',
             marginTop: isPreview ? '8px' : '14px',
             fontSize: isPreview ? '15px' : '23px',
             fontWeight: 400,
