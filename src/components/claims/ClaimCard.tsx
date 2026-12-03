@@ -366,7 +366,7 @@ export default function ClaimCard({ claim, open, onClose, winnerAction }: ClaimC
     try {
       // Farcaster should embed the bounty URL itself, so its OG card
       // uses this specific claim. No client-side card upload is needed.
-      await shareToFarcaster({ text, embedImage: getClaimShareUrl() });
+      await shareToFarcaster({ text, url: getClaimShareUrl() });
     } catch {
       toast.error('Could not open Farcaster sharing');
     }
