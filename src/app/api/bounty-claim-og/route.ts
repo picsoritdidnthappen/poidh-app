@@ -7,6 +7,7 @@ import { join } from 'node:path';
 import prisma from 'prisma/prisma';
 import { chains } from '@/utils/config';
 import { generateMetadataForBounty } from '@/utils/generateMetadata';
+import { resolveHumanReadableNames } from '@/utils/web3';
 import BountyClaimPreviewCard from '@/components/og/BountyClaimPreviewCard';
 import type { BountyPreviewData } from '@/components/og/BountyPreviewCard';
 import type { ChainId, Netname } from '@/utils/types';
@@ -166,17 +167,17 @@ function metadataImageUrl(images: unknown): string | null {
 
 
 /**
- * Use the same Farcaster identity lookup as the existing bounty OG route.
- * Failure is non-fatal: an address-based avatar can still render.
+ * Resolve the public display name for a claim's submitter. Use Farcaster
+ * when available, then the site's existing ENS/Wei name resolver, then
+ * a shortened address. Avatar retrieval is independent of name fallback.
  */
 async function loadClaimantProfile(address: string): Promise<{
   label: string;
   pfpUrl: string | null;
 }> {
-  const fallback = {
-    label: `${address.slice(0, 6)}...${address.slice(-4)}`,
-    pfpUrl: null as string | null,
-  };
+  const fallbackLabel = `${address.slice(0, 6)}...${address.slice(-4)}`;
+  let farcasterLabel: string | null = null;
+  let pfpUrl: string | null = null;
 
   try {
     const response = await fetch(
@@ -186,30 +187,43 @@ async function loadClaimantProfile(address: string): Promise<{
       { next: { revalidate: 300 } }
     );
 
-    if (!response.ok) return fallback;
+    if (response.ok) {
+      const json = await response.json();
+      const users: Array<{
+        address: string;
+        farcasterTag: string | null;
+        pfpUrl: string | null;
+      }> = json?.result?.data?.json ?? [];
 
-    const json = await response.json();
-    const users: Array<{
-      address: string;
-      farcasterTag: string | null;
-      pfpUrl: string | null;
-    }> = json?.result?.data?.json ?? [];
+      const user = users.find(
+        (entry) => entry.address.toLowerCase() === address.toLowerCase()
+      );
 
-    const user = users.find(
-      (entry) => entry.address.toLowerCase() === address.toLowerCase()
-    );
-    if (!user) return fallback;
-
-    // Convert external avatar images to bounded data URLs, just like the
-    // claim image itself, so a broken remote avatar cannot break OG rendering.
-    const pfpImage = user.pfpUrl ? await resolveImage(user.pfpUrl) : null;
-    return {
-      label: user.farcasterTag || fallback.label,
-      pfpUrl: pfpImage?.src ?? null,
-    };
+      if (user) {
+        farcasterLabel = user.farcasterTag?.trim() || null;
+        const pfpImage = user.pfpUrl ? await resolveImage(user.pfpUrl) : null;
+        pfpUrl = pfpImage?.src ?? null;
+      }
+    }
   } catch {
-    return fallback;
+    // Profile lookup failure should not prevent card rendering.
   }
+
+  if (farcasterLabel) {
+    return { label: farcasterLabel, pfpUrl };
+  }
+
+  try {
+    const resolvedNames = await resolveHumanReadableNames([address]);
+    const name = resolvedNames[address] ?? resolvedNames[address.toLowerCase()];
+    if (name?.trim()) {
+      return { label: name.trim(), pfpUrl };
+    }
+  } catch {
+    // If name resolution is unavailable, show the shortened wallet.
+  }
+
+  return { label: fallbackLabel, pfpUrl };
 }
 
 export async function GET(request: NextRequest) {
@@ -312,6 +326,7 @@ export async function GET(request: NextRequest) {
         bountyData,
         claimImage: claimImage.src,
         claimTitle: claim.title,
+        claimId: claim.id,
         claimantAddress: claim.issuer,
         claimantPfpUrl: claimantProfile.pfpUrl,
         claimantLabel: claimantProfile.label,
