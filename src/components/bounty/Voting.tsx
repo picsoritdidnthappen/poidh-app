@@ -564,6 +564,8 @@ export default function Voting({
           bountyTitle={bounty.data.title}
           bountyAmount={bounty.data.amount}
           bountyIssuer={bounty.data.issuer}
+          claimId={votingClaim.id}
+          bountyId={votingClaim.bountyId}
         />
       )}
     </div>
