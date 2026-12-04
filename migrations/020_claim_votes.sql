@@ -20,12 +20,7 @@ CREATE TABLE IF NOT EXISTS "ClaimVotes" (
         CHECK ("weight" BETWEEN 1 AND 10),
 
     CONSTRAINT "ClaimVotes_address_check"
-        CHECK ("address" ~ '^0x[0-9a-f]{40}$'),
-
-    CONSTRAINT "ClaimVotes_claim_fkey"
-        FOREIGN KEY ("claim_id", "chain_id")
-        REFERENCES "Claims" ("id", "chain_id")
-        ON DELETE CASCADE ON UPDATE CASCADE
+        CHECK ("address" ~ '^0x[0-9a-f]{40}$')
 );
 
 CREATE INDEX IF NOT EXISTS "ClaimVotes_address_idx"
