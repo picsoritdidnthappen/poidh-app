@@ -13,7 +13,6 @@ import {
 import { trpc } from '@/trpc/client';
 import DisplayAddress from '@/components/global/DisplayAddress';
 import { useChainInfo } from '@/hooks/useChainInfo';
-import { uploadFile } from '@/utils/pinata';
 import { Currency } from '@/utils/types';
 
 function computePoidhPoints(paid: number, currency: Currency) {
@@ -30,6 +29,8 @@ export default function ConfirmBountySuccessModal({
   bountyTitle,
   bountyAmount,
   bountyIssuer,
+  claimId,
+  bountyId,
 }: {
   open: boolean;
   onClose: () => void;
@@ -39,12 +40,13 @@ export default function ConfirmBountySuccessModal({
   bountyTitle: string;
   bountyAmount: string;
   bountyIssuer: string;
+  claimId: number;
+  bountyId: number;
 }) {
   const router = useRouter();
   const chain = useChainInfo();
   const [shareOpen, setShareOpen] = useState(false);
   const [copied, setCopied] = useState(false);
-  const [isGeneratingCard, setIsGeneratingCard] = useState(false);
   const shareBtnRef = useRef<HTMLButtonElement | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
@@ -106,50 +108,18 @@ export default function ConfirmBountySuccessModal({
 
     const text = `I just collected this NFT from ${claimIssuerUsername} and earned ${pointsDisplay} points by confirming my bounty ${bountyTitle} on /poidh 📸`;
 
-    setIsGeneratingCard(true);
+    const url = new URL(
+      `/${chain.slug}/bounty/${bountyId}`,
+      window.location.origin
+    );
+    url.searchParams.set('claim', String(claimId));
+
+    setShareOpen(false);
 
     try {
-      const cardUrl = new URL(
-        '/api/generate-claim-card',
-        window.location.origin
-      );
-
-      cardUrl.searchParams.set('image', claimImage);
-      cardUrl.searchParams.set('title', claimTitle.slice(0, 30));
-      cardUrl.searchParams.set('issuer', claimIssuerUsername);
-
-      const claimIssuerPfp = claimIssuerData?.pfpUrl;
-
-      if (claimIssuerPfp) {
-        cardUrl.searchParams.set('pfp', claimIssuerPfp);
-      }
-
-      const response = await fetch(cardUrl.toString());
-
-      if (!response.ok) {
-        throw new Error('Failed to generate claim card');
-      }
-
-      const imageBlob = await response.blob();
-      const uploadResult = await uploadFile(imageBlob);
-
-      if (!uploadResult?.IpfsHash) {
-        throw new Error('Failed to upload to Pinata');
-      }
-
-      await shareToFarcaster({
-        text,
-        embedImage: `https://gateway.pinata.cloud/ipfs/${uploadResult.IpfsHash}`,
-      });
+      await shareToFarcaster({ text, url: url.toString() });
     } catch (error) {
       console.error('Error sharing to Farcaster:', error);
-
-      await shareToFarcaster({
-        text,
-        embedImage: claimImage,
-      });
-    } finally {
-      setIsGeneratingCard(false);
     }
   };
 
@@ -280,8 +250,7 @@ export default function ConfirmBountySuccessModal({
                 <div className='flex flex-col font-mono text-sm text-white'>
                   <button
                     onClick={handleShareFarcaster}
-                    disabled={isGeneratingCard}
-                    className='w-full text-left px-4 py-2 rounded-md hover:bg-white/5 flex items-center gap-3 text-white disabled:opacity-50 disabled:cursor-not-allowed'
+                    className='w-full text-left px-4 py-2 rounded-md hover:bg-white/5 flex items-center gap-3 text-white'
                   >
                     <img
                       src='/images/farcaster_arch.svg'
@@ -289,9 +258,7 @@ export default function ConfirmBountySuccessModal({
                       className='w-5 h-5 filter brightness-200'
                     />
 
-                    <span>
-                      {isGeneratingCard ? 'generating...' : 'farcaster'}
-                    </span>
+                    <span>farcaster</span>
                   </button>
 
                   <button

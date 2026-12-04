@@ -21,12 +21,7 @@ import {
   ZoomOutIcon,
 } from '../global/Icons';
 import DisplayAddress from '@/components/global/DisplayAddress';
-import {
-  getDisplayUsername,
-  shareToFarcaster,
-  shareToTwitter,
-} from '@/utils/share';
-import { uploadFile } from '@/utils/pinata';
+import { getDisplayUsername, shareToFarcaster } from '@/utils/share';
 import MarkdownContent from '@/components/global/MarkdownContent';
 
 export type ClaimCardProps = {
@@ -80,7 +75,6 @@ export default function ClaimCard({ claim, open, onClose, winnerAction }: ClaimC
   const [isImageFullscreen, setIsImageFullscreen] = useState(false);
   const [shareOpen, setShareOpen] = useState(false);
   const shareDropdownRef = useRef<HTMLDivElement>(null);
-  const [isGeneratingCard, setIsGeneratingCard] = useState(false);
 
   const lastTouchDistance = useRef<number | null>(null);
 
@@ -314,20 +308,44 @@ export default function ClaimCard({ claim, open, onClose, winnerAction }: ClaimC
     };
   }, [shareOpen]);
 
+  // Build the bounty link using the claim's chain, not the current page.
+  // Claims can be opened from the feed, account pages and other surfaces.
+  const getClaimShareUrl = () => {
+    const netname =
+      Number(claim.chainId) === 1
+        ? 'mainnet'
+        : Number(claim.chainId) === 8453
+          ? 'base'
+          : Number(claim.chainId) === 42161
+            ? 'arbitrum'
+            : chain.slug;
+
+    const url = new URL(
+      `/${netname}/bounty/${claim.bountyId}`,
+      window.location.origin
+    );
+    url.searchParams.set('claim', String(claim.id));
+    return url.toString();
+  };
+
   const handleShareTwitter = () => {
     const claimIssuerName = claimIssuer.data
       ? getDisplayUsername(claimIssuer.data, 'twitter')
       : claim.issuer.address.slice(0, 7);
 
-    const bountyIssuerName = claimIssuer.data
-      ? getDisplayUsername(bountyIssuer.data ?? null, 'twitter')
-      : claim.bounty?.issuer.slice(0, 7);
+    const bountyIssuerName = bountyIssuer.data
+      ? getDisplayUsername(bountyIssuer.data, 'twitter')
+      : claim.bounty?.issuer?.slice(0, 7) ?? 'someone';
 
     const text = `check out ${
       isClaimIssuer ? 'my' : `${claimIssuerName}'s`
     } claim on ${bountyIssuerName}'s @poidhxyz bounty`;
 
-    shareToTwitter(text);
+    const intent = new URL('https://twitter.com/intent/tweet');
+    intent.searchParams.set('text', text);
+    intent.searchParams.set('url', getClaimShareUrl());
+    window.open(intent.toString(), '_blank', 'noopener,noreferrer');
+    setShareOpen(false);
   };
 
   const handleShareFarcaster = async () => {
@@ -335,7 +353,6 @@ export default function ClaimCard({ claim, open, onClose, winnerAction }: ClaimC
       bountyIssuer.data,
       'farcaster'
     );
-
     const claimIssuerUsername = getDisplayUsername(
       claimIssuer.data,
       'farcaster'
@@ -345,53 +362,23 @@ export default function ClaimCard({ claim, open, onClose, winnerAction }: ClaimC
       isClaimIssuer ? 'my' : `${claimIssuerUsername}'s`
     } claim on ${bountyIssuerUsername}'s bounty`;
 
-    setIsGeneratingCard(true);
-
+    setShareOpen(false);
     try {
-      const cardUrl = new URL(
-        '/api/generate-claim-card',
-        window.location.origin
-      );
-
-      if (mediaUrl && !mediaError) {
-        cardUrl.searchParams.set('image', mediaUrl);
-      }
-
-      cardUrl.searchParams.set('title', claim.title.slice(0, 30));
-
-      cardUrl.searchParams.set('issuer', claimIssuerUsername);
-
-      if (claimIssuer.data?.pfpUrl) {
-        cardUrl.searchParams.set('pfp', claimIssuer.data.pfpUrl);
-      }
-
-      const response = await fetch(cardUrl.toString());
-
-      if (!response.ok) {
-        throw new Error('Failed to generate claim card');
-      }
-
-      const imageBlob = await response.blob();
-
-      const uploadResult = await uploadFile(imageBlob);
-
-      if (!uploadResult?.IpfsHash) {
-        throw new Error('Failed to upload to Pinata');
-      }
-
-      const embedImageUrl = `https://gateway.pinata.cloud/ipfs/${uploadResult.IpfsHash}`;
-
-      await shareToFarcaster({
-        text,
-        embedImage: embedImageUrl,
-      });
+      // Farcaster should embed the bounty URL itself, so its OG card
+      // uses this specific claim. No client-side card upload is needed.
+      await shareToFarcaster({ text, url: getClaimShareUrl() });
     } catch {
-      await shareToFarcaster({
-        text,
-        embedImage: !mediaError ? mediaUrl ?? claim.url ?? '' : '',
-      });
-    } finally {
-      setIsGeneratingCard(false);
+      toast.error('Could not open Farcaster sharing');
+    }
+  };
+
+  const handleCopyClaimLink = async () => {
+    try {
+      await navigator.clipboard.writeText(getClaimShareUrl());
+      setShareOpen(false);
+      toast.success('link copied!');
+    } catch {
+      toast.error('Could not copy link');
     }
   };
 
@@ -616,14 +603,22 @@ export default function ClaimCard({ claim, open, onClose, winnerAction }: ClaimC
                             onClick={handleShareFarcaster}
                             style={{ fontFamily: 'GeistMono-Regular, monospace' }}
                           >
-                            {isGeneratingCard ? 'generating...' : 'share to farcaster'}
+                            share to farcaster
                           </button>
                           <button
-                            className='w-full px-6 py-2 text-left hover:bg-[#D1ECFF]/20 transition-colors font-mono tracking-wide rounded-b-lg'
+                            className='w-full px-6 py-2 text-left hover:bg-[#D1ECFF]/20 transition-colors font-mono tracking-wide'
                             onClick={handleShareTwitter}
                             style={{ fontFamily: 'GeistMono-Regular, monospace' }}
                           >
                             share to twitter
+                          </button>
+                          <button
+                            type='button'
+                            className='w-full px-6 py-2 text-left hover:bg-[#D1ECFF]/20 transition-colors border-t border-[#D1ECFF]/10 font-mono tracking-wide rounded-b-lg'
+                            onClick={handleCopyClaimLink}
+                            style={{ fontFamily: 'GeistMono-Regular, monospace' }}
+                          >
+                            copy link
                           </button>
                         </div>
                       </div>

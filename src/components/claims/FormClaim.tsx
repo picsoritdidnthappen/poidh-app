@@ -2,7 +2,7 @@ import { useCallback, useEffect, useId, useRef, useState } from 'react';
 import { useDropzone } from 'react-dropzone';
 import { toast } from 'react-toastify';
 import { toastError } from '@/utils/errors';
-import { useAtomValue, useSetAtom } from 'jotai';
+import { useSetAtom } from 'jotai';
 import { useChainInfo } from '@/hooks/useChainInfo';
 import { usePoidhWallet } from '@/hooks/usePoidhWallet';
 import { useScreenSize } from '@/hooks/useScreenSize';
@@ -26,6 +26,7 @@ const LINK_IPFS = 'https://beige-impossible-dragon-883.mypinata.cloud/ipfs';
 type SuccessPayload = {
   claimImage: string;
   claimTitle: string;
+  claimId: number;
 };
 
 export default function FormClaim({
@@ -56,7 +57,6 @@ export default function FormClaim({
   const utils = trpc.useUtils();
   const setLoading = useSetAtom(setLoadingAtom);
   const setPollingChainId = useSetAtom(pollingChainIdAtom);
-  const pollingChainId = useAtomValue(pollingChainIdAtom);
 
   const account = useAccount();
   const writeContract = useWriteContract({});
@@ -181,24 +181,27 @@ export default function FormClaim({
 
       for (let i = 0; i < 60; i++) {
         setLoading({ isLoading: true, status: `Indexing ${i}s...` });
-        const claim = await trpcClient.claims.isCreated.query({
-          id: Number(claimId),
-          chainId: pollingChainId ?? chain.id,
+        const claim = await trpcClient.claims.findCreatedByTransaction.query({
+          txHash: receipt.transactionHash,
+          chainId: chain.id,
+          bountyId,
+          onChainId: Number(claimId),
         });
 
         if (claim) {
-          return;
+          return claim.id;
         }
         await new Promise((resolve) => setTimeout(resolve, 1_000));
       }
 
-      throw new Error('Failed to index bounty');
+      throw new Error('Failed to index claim');
     },
-    onSuccess: () => {
+    onSuccess: (indexedClaimId) => {
       setLoading({ isLoading: false });
       setSuccessPayload({
         claimImage: imageURI,
         claimTitle: title,
+        claimId: indexedClaimId,
       });
       toast.success('Claim created successfully');
       setShowSuccess(true);
@@ -243,6 +246,7 @@ export default function FormClaim({
         }}
         claimImage={successPayload?.claimImage ?? ''}
         claimTitle={successPayload?.claimTitle ?? ''}
+        claimId={successPayload?.claimId ?? null}
         bountyId={bountyId}
         claimIssuer={account.address!}
       />
