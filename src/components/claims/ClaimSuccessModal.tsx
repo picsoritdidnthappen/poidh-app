@@ -12,7 +12,6 @@ import {
 import { trpc } from '@/trpc/client';
 import DisplayAddress from '@/components/global/DisplayAddress';
 import { useChainInfo } from '@/hooks/useChainInfo';
-import { uploadFile } from '@/utils/pinata';
 
 export default function ClaimSuccessModal({
   open,
@@ -21,6 +20,7 @@ export default function ClaimSuccessModal({
   claimTitle,
   bountyId,
   claimIssuer,
+  claimId,
 }: {
   open: boolean;
   onClose: () => void;
@@ -28,11 +28,11 @@ export default function ClaimSuccessModal({
   claimTitle: string;
   bountyId: number;
   claimIssuer: string;
+  claimId: number | null;
 }) {
   const router = useRouter();
   const chain = useChainInfo();
   const [shareOpen, setShareOpen] = useState(false);
-  const [isGeneratingCard, setIsGeneratingCard] = useState(false);
   const shareBtnRef = useRef<HTMLButtonElement | null>(null);
   const dropdownRef = useRef<HTMLDivElement | null>(null);
 
@@ -47,12 +47,10 @@ export default function ClaimSuccessModal({
   );
   const usersQuery = trpc.neynar.usersData.useQuery(
     {
-      addresses: bounty.data?.issuer
-        ? [bounty.data?.issuer, claimIssuer]
-        : [claimIssuer],
+      addresses: bounty.data?.issuer ? [bounty.data.issuer] : [],
     },
     {
-      enabled: !!open && !!bounty.data && !!claimIssuer,
+      enabled: !!open && !!bounty.data?.issuer,
     }
   );
 
@@ -60,10 +58,6 @@ export default function ClaimSuccessModal({
     (user) =>
       bounty.data?.issuer.toLocaleLowerCase() ===
       user.address.toLocaleLowerCase()
-  );
-  const claimIssuerData = usersQuery.data?.find(
-    (user) =>
-      claimIssuer.toLocaleLowerCase() === user.address.toLocaleLowerCase()
   );
 
   useEffect(() => {
@@ -95,52 +89,29 @@ export default function ClaimSuccessModal({
   };
 
   const handleShareFarcaster = async () => {
+    if (claimId === null) return;
+
     const bountyIssuerUsername = getDisplayUsername(
       bountyIssuerData,
       'farcaster'
     );
-    const claimIssuerUsername = getDisplayUsername(
-      claimIssuerData,
-      'farcaster'
-    );
     const text = `I just submitted a claim on ${bountyIssuerUsername}'s poidh bounty ${bounty.data?.title} 📸`;
 
-    setIsGeneratingCard(true);
+    const url = new URL(
+      `/${chain.slug}/bounty/${bountyId}`,
+      window.location.origin
+    );
+    url.searchParams.set('claim', String(claimId));
+
+    setShareOpen(false);
+
     try {
-      const cardUrl = new URL(
-        '/api/generate-claim-card',
-        window.location.origin
-      );
-      cardUrl.searchParams.set('image', claimImage);
-      cardUrl.searchParams.set('title', claimTitle.slice(0, 30));
-      cardUrl.searchParams.set('issuer', claimIssuerUsername);
-
-      const claimIssuerPfp = claimIssuerData?.pfpUrl;
-      if (claimIssuerPfp) {
-        cardUrl.searchParams.set('pfp', claimIssuerPfp);
-      }
-
-      const response = await fetch(cardUrl.toString());
-      if (!response.ok) {
-        throw new Error('Failed to generate claim card');
-      }
-
-      const imageBlob = await response.blob();
-      const uploadResult = await uploadFile(imageBlob);
-
-      if (!uploadResult?.IpfsHash) {
-        throw new Error('Failed to upload to Pinata');
-      }
-
       await shareToFarcaster({
         text,
-        embedImage: `https://gateway.pinata.cloud/ipfs/${uploadResult.IpfsHash}`,
+        url: url.toString(),
       });
     } catch (error) {
       console.error('Error sharing to Farcaster:', error);
-      await shareToFarcaster({ text, embedImage: claimImage });
-    } finally {
-      setIsGeneratingCard(false);
     }
   };
 
@@ -237,7 +208,7 @@ export default function ClaimSuccessModal({
                 <div className='flex flex-col font-mono text-sm text-white'>
                   <button
                     onClick={handleShareFarcaster}
-                    disabled={isGeneratingCard}
+                    disabled={claimId === null}
                     className='w-full text-left px-4 py-2 rounded-md hover:bg-white/5 flex items-center gap-3 text-white disabled:opacity-50 disabled:cursor-not-allowed'
                   >
                     <img
@@ -245,9 +216,7 @@ export default function ClaimSuccessModal({
                       alt='farcaster'
                       className='w-5 h-5 filter brightness-200'
                     />
-                    <span>
-                      {isGeneratingCard ? 'generating...' : 'farcaster'}
-                    </span>
+                    <span>farcaster</span>
                   </button>
                   <button
                     onClick={handleShareTwitter}
