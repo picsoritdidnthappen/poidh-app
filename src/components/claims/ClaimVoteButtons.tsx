@@ -90,7 +90,12 @@ export function ClaimVoteProvider({
     batches.push(uniqueIds.slice(i, i + 50));
   }
 
-  const inputs =
+  const inputs: {
+    chainId: 1 | 42161 | 8453;
+    bountyId: number;
+    claimIds: number[];
+    viewer?: string;
+  }[] =
     supportedChainId === null
       ? []
       : batches.map((ids) => ({
