@@ -61,7 +61,6 @@ model Claims {
   issuerUser   Users          @relation(fields: [issuer], references: [address])
   ban          Ban[]
   transactions Transactions[]
-  claimVotes   ClaimVotes[]
 
   @@id([id, chainId])
 }
@@ -287,8 +286,6 @@ model ClaimVotes {
   weight    Int
   createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
   updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
-
-  claim Claims @relation(fields: [claimId, chainId], references: [id, chainId], onDelete: Cascade)
 
   @@id([claimId, chainId, address])
   @@index([address])
