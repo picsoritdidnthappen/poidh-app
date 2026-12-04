@@ -8,6 +8,7 @@ import ClaimList, { ClaimListSkeleton } from '../claims/ClaimList';
 import { ClaimViewerProvider, useClaimViewer } from '../claims/ClaimViewerContext';
 import { CommentsIcon } from '@/components/global/Icons';
 import { ChainId } from '@/utils/types';
+import { ClaimVoteProvider } from '../claims/ClaimVoteButtons';
 
 const PAGE_SIZE = 9;
 const SKELETON_COUNT = 3;
@@ -170,6 +171,12 @@ export default function BountyClaims({ bountyId }: { bountyId: number }) {
           no claims yet. submit yours first!
         </div>
       ) : (
+        <ClaimVoteProvider
+          key={`${chain.id}-${bountyId}`}
+          chainId={chain.id}
+          bountyId={bountyId}
+          claimIds={claimIds}
+        >
         <ClaimViewerProvider
           key={`${chain.id}-${bountyId}`}
           claimIds={claimIds}
@@ -213,6 +220,7 @@ export default function BountyClaims({ bountyId }: { bountyId: number }) {
             />
           </InfiniteScroll>
         </ClaimViewerProvider>
+        </ClaimVoteProvider>
       )}
     </div>
   );
