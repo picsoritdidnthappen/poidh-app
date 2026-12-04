@@ -374,6 +374,8 @@ export default function ClaimItem({
           bountyTitle={bounty.data.title}
           bountyAmount={bounty.data.amount}
           bountyIssuer={bounty.data.issuer}
+          claimId={claim.id}
+          bountyId={claim.bountyId}
         />
       )}
 
