@@ -203,13 +203,13 @@ export default function ClaimSuccessModal({
                 ref={dropdownRef}
                 role='menu'
                 aria-label='share menu'
-                className='absolute left-0 bottom-[calc(100%+2px)] z-40 p-2 rounded-xl shadow-lg min-w-[200px] ring-1 ring-white/5 bg-gradient-to-br from-[#4aa0ff]/80 via-[#3fb0e9]/70 to-[#2f8fd9]/60 backdrop-blur-md border border-white/10'
+                className='absolute left-0 bottom-[calc(100%+2px)] z-40 p-2 rounded-xl shadow-lg min-w-[200px] ring-1 ring-white/5 bg-poidhBlue/95 dark:bg-[#132b47] backdrop-blur-md border border-[#D1ECFF]'
               >
                 <div className='flex flex-col font-mono text-sm text-white'>
                   <button
                     onClick={handleShareFarcaster}
                     disabled={claimId === null}
-                    className='w-full text-left px-4 py-2 rounded-md hover:bg-white/5 flex items-center gap-3 text-white disabled:opacity-50 disabled:cursor-not-allowed'
+                    className='w-full text-left px-4 py-2 rounded-md hover:bg-white/20 flex items-center gap-3 text-white disabled:opacity-50 disabled:cursor-not-allowed'
                   >
                     <img
                       src='/images/farcaster_arch.svg'
@@ -220,7 +220,7 @@ export default function ClaimSuccessModal({
                   </button>
                   <button
                     onClick={handleShareTwitter}
-                    className='w-full text-left px-4 py-2 rounded-md hover:bg-white/5 flex items-center gap-3 text-white'
+                    className='w-full text-left px-4 py-2 rounded-md hover:bg-white/20 flex items-center gap-3 text-white'
                   >
                     <TwitterXIcon width={18} height={18} />
                     <span className='lowercase'>x</span>
