@@ -568,7 +568,7 @@ export default function ClaimCard({ claim, open, onClose, winnerAction }: ClaimC
                 </div>
 
                 <div className='bg-blur-white rounded p-1.5 sm:p-2 text-center text-[10px] sm:text-xs'>
-                  <div className='text-white/80'>poidh score</div>
+                  <div className='text-white/80'>user score</div>
 
                   <div className='text-3xl sm:text-3xl flex items-center justify-center font-family-pixeloid bg-gradient-to-r text-poidhRed bg-clip-text [text-shadow:-0.5px_-0.5px_0_white,0.5px_-0.5px_0_white,-0.5px_0.5px_0_white,0.5px_0.5px_0_white]'>
                     {formatNumber(claim.issuer.scorePoidh)}
