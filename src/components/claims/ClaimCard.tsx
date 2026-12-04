@@ -23,6 +23,7 @@ import {
 import DisplayAddress from '@/components/global/DisplayAddress';
 import { getDisplayUsername, shareToFarcaster } from '@/utils/share';
 import MarkdownContent from '@/components/global/MarkdownContent';
+import ClaimVoteButtons from '@/components/claims/ClaimVoteButtons';
 
 export type ClaimCardProps = {
   open: boolean;
@@ -470,8 +471,9 @@ export default function ClaimCard({ claim, open, onClose, winnerAction }: ClaimC
               </button>
             </div>
             <div className='bg-blur rounded-lg p-2 sm:p-4 border border-white/20 space-y-3 lg:space-y-0 lg:grid lg:grid-cols-[minmax(0,3fr)_minmax(0,2fr)] lg:gap-5 lg:h-full lg:min-h-0'>
+              <div className='flex flex-col gap-2 lg:min-h-0 lg:h-full'>
               <div
-                className='bg-blur-white rounded-lg h-48 sm:h-64 lg:h-full lg:min-h-0 flex items-center justify-center relative overflow-hidden'
+                className='bg-blur-white rounded-lg h-48 sm:h-64 lg:h-auto lg:flex-1 lg:min-h-0 flex items-center justify-center relative overflow-hidden'
                 onClick={() => {
                   if (suppressMediaClickRef.current) {
                     suppressMediaClickRef.current = false;
@@ -528,6 +530,9 @@ export default function ClaimCard({ claim, open, onClose, winnerAction }: ClaimC
                 ) : (
                   <div className='absolute inset-0 bg-white/10 animate-pulse' />
                 )}
+              </div>
+
+              <ClaimVoteButtons claimId={claim.id} />
               </div>
 
               <div className='min-w-0 lg:min-h-0 flex flex-col gap-3 lg:gap-4'>
