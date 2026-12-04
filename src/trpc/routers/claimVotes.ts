@@ -33,6 +33,121 @@ type VoteSummary = {
 };
 
 export const claimVotingProcedures = {
+  // Rank all public claims within a bounty by weighted
+  // community votes, regardless of pagination.
+  rankClaimIds: baseProcedure
+    .input(
+      z.object({
+        chainId: chainIdSchema,
+        bountyId: idSchema,
+      })
+    )
+    .query(async ({ input }) => {
+      const claims = await prisma.claims.findMany({
+        where: {
+          chainId: input.chainId,
+          bountyId: input.bountyId,
+          ban: { none: {} },
+          bounty: {
+            is: {
+              ban: { none: {} },
+            },
+          },
+        },
+        select: {
+          id: true,
+          isAccepted: true,
+        },
+      });
+
+      if (!claims.length) return [];
+
+      const scores = new Map<number, number>();
+      const claimIds = claims.map((claim) => claim.id);
+
+      // Process large bounties in batches to avoid
+      // excessive database query parameters.
+      for (let i = 0; i < claimIds.length; i += 1000) {
+        const totals = await prisma.claimVotes.groupBy({
+          by: ['claimId', 'value'],
+          where: {
+            chainId: input.chainId,
+            claimId: {
+              in: claimIds.slice(i, i + 1000),
+            },
+          },
+          _sum: {
+            weight: true,
+          },
+        });
+
+        for (const total of totals) {
+          scores.set(
+            total.claimId,
+            (scores.get(total.claimId) ?? 0) +
+              total.value * (total._sum.weight ?? 0)
+          );
+        }
+      }
+
+      return claims
+        .sort((a, b) => {
+          // Accepted claims always retain priority.
+          if (a.isAccepted !== b.isAccepted) {
+            return a.isAccepted ? -1 : 1;
+          }
+
+          const scoreDifference =
+            (scores.get(b.id) ?? 0) -
+            (scores.get(a.id) ?? 0);
+
+          // Highest score first, newest first on ties.
+          return scoreDifference || b.id - a.id;
+        })
+        .map((claim) => claim.id);
+    }),
+
+  // Fetch a small batch of claims while preserving
+  // the ranking order supplied by the client.
+  fetchRankedClaims: baseProcedure
+    .input(
+      z.object({
+        chainId: chainIdSchema,
+        bountyId: idSchema,
+        claimIds: z.array(idSchema).max(50),
+      })
+    )
+    .query(async ({ input }) => {
+      const claimIds = [...new Set(input.claimIds)];
+
+      if (!claimIds.length) return [];
+
+      const claims = await prisma.claims.findMany({
+        where: {
+          chainId: input.chainId,
+          bountyId: input.bountyId,
+          id: { in: claimIds },
+          ban: { none: {} },
+          bounty: {
+            is: {
+              ban: { none: {} },
+            },
+          },
+        },
+      });
+
+      const claimsById = new Map(
+        claims.map((claim) => [claim.id, claim])
+      );
+
+      // Preserve the requested ranking order.
+      return claimIds.flatMap((id) => {
+        const claim = claimsById.get(id);
+        return claim ? [claim] : [];
+      });
+    }),
+
+  // Retrieve weighted community vote totals in batches.
   voteSummaries: baseProcedure
     .input(
       z.object({
@@ -154,6 +269,8 @@ export const claimVotingProcedures = {
       }));
     }),
 
+  // Cast, reverse or remove a community claim vote.
+  // This is entirely independent of onchain bounty voting.
   vote: authedProcedure
     .input(
       z.object({
