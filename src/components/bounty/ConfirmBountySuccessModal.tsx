@@ -8,7 +8,6 @@ import { TwitterXIcon } from '@/components/global/Icons';
 import {
   getDisplayUsername,
   shareToFarcaster,
-  shareToTwitter,
 } from '@/utils/share';
 import { trpc } from '@/trpc/client';
 import DisplayAddress from '@/components/global/DisplayAddress';
@@ -89,13 +88,27 @@ export default function ConfirmBountySuccessModal({
     };
   }, [shareOpen]);
 
+  const getClaimShareUrl = () => {
+    const url = new URL(
+      `/${chain.slug}/bounty/${bountyId}`,
+      window.location.origin
+    );
+    url.searchParams.set('claim', String(claimId));
+    return url;
+  };
+
   const handleShareTwitter = () => {
     const claimIssuerUsername = getDisplayUsername(claimIssuerData, 'twitter');
     const pointsDisplay = points > 0.01 ? points.toFixed(2) : '<0.01';
 
     const text = `I just collected this NFT from ${claimIssuerUsername} and earned ${pointsDisplay} points by confirming my bounty ${bountyTitle} on @poidhxyz 📸`;
 
-    shareToTwitter(text);
+    const intent = new URL('https://twitter.com/intent/tweet');
+    intent.searchParams.set('text', text);
+    intent.searchParams.set('url', getClaimShareUrl().toString());
+
+    window.open(intent.toString(), '_blank', 'noopener,noreferrer');
+    setShareOpen(false);
   };
 
   const handleShareFarcaster = async () => {
@@ -108,11 +121,7 @@ export default function ConfirmBountySuccessModal({
 
     const text = `I just collected this NFT from ${claimIssuerUsername} and earned ${pointsDisplay} points by confirming my bounty ${bountyTitle} on /poidh 📸`;
 
-    const url = new URL(
-      `/${chain.slug}/bounty/${bountyId}`,
-      window.location.origin
-    );
-    url.searchParams.set('claim', String(claimId));
+    const url = getClaimShareUrl();
 
     setShareOpen(false);
 
@@ -124,7 +133,7 @@ export default function ConfirmBountySuccessModal({
   };
 
   const handleCopyLink = async () => {
-    const cleanUrl = `${window.location.origin}${window.location.pathname}`;
+    const cleanUrl = getClaimShareUrl().toString();
 
     try {
       await navigator.clipboard.writeText(cleanUrl);
