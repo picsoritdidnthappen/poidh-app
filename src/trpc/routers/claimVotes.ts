@@ -265,7 +265,7 @@ export const claimVotingProcedures = {
 
       return [...summaries.values()].map((summary) => ({
         ...summary,
-        score: summary.upvotes - summary.downvotes,
+        score: 1 + summary.upvotes - summary.downvotes,
       }));
     }),
 
