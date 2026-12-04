@@ -11,7 +11,7 @@ export function getVotingWeight(poidhScore: number): number {
     throw new Error('Invalid poidh score');
   }
 
-  if (poidhScore < 1) return 1;
+  if (poidhScore < 1) return 0;
 
   return Math.min(
     MAX_CLAIM_VOTE_WEIGHT,
