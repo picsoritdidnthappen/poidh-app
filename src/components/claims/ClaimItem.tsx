@@ -25,6 +25,7 @@ import {
   getGenerativePlaceholderImageUrl,
 } from '@/components/claims/ClaimMediaParts';
 import SubmitVotingSuccessModal from '../bounty/SubmitVotingSuccessModal';
+import ClaimVoteButtons from './ClaimVoteButtons';
 
 export default function ClaimItem({
   claim,
@@ -505,6 +506,10 @@ export default function ClaimItem({
             <SocialMediaLinks address={claim.issuer} />
           </div>
         </div>
+      </div>
+
+      <div className='mt-2 empty:hidden'>
+        <ClaimVoteButtons claimId={claim.id} />
       </div>
     </>
   );
