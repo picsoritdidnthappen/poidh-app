@@ -7,7 +7,6 @@ import { TwitterXIcon } from '@/components/global/Icons';
 import {
   getDisplayUsername,
   shareToFarcaster,
-  shareToTwitter,
 } from '@/utils/share';
 import { trpc } from '@/trpc/client';
 import DisplayAddress from '@/components/global/DisplayAddress';
@@ -78,14 +77,28 @@ export default function ClaimSuccessModal({
     return () => document.removeEventListener('mousedown', handleDocClick);
   }, [shareOpen]);
 
-  const handleShareTwitter = async () => {
+  const handleShareTwitter = () => {
+    if (claimId === null) return;
+
     const bountyIssuerUsername = getDisplayUsername(
       bountyIssuerData,
       'twitter'
     );
 
     const text = `I just submitted a claim on ${bountyIssuerUsername}'s poidh bounty ${bounty.data?.title} 📸`;
-    shareToTwitter(text);
+
+    const url = new URL(
+      `/${chain.slug}/bounty/${bountyId}`,
+      window.location.origin
+    );
+    url.searchParams.set('claim', String(claimId));
+
+    const intent = new URL('https://twitter.com/intent/tweet');
+    intent.searchParams.set('text', text);
+    intent.searchParams.set('url', url.toString());
+
+    window.open(intent.toString(), '_blank', 'noopener,noreferrer');
+    setShareOpen(false);
   };
 
   const handleShareFarcaster = async () => {
@@ -220,7 +233,8 @@ export default function ClaimSuccessModal({
                   </button>
                   <button
                     onClick={handleShareTwitter}
-                    className='w-full text-left px-4 py-2 rounded-md hover:bg-white/20 flex items-center gap-3 text-white'
+                    disabled={claimId === null}
+                    className='w-full text-left px-4 py-2 rounded-md hover:bg-white/20 flex items-center gap-3 text-white disabled:opacity-50 disabled:cursor-not-allowed'
                   >
                     <TwitterXIcon width={18} height={18} />
                     <span className='lowercase'>x</span>
