@@ -309,7 +309,7 @@ export default function ClaimVoteButtons({
           className='max-w-xs text-center text-xs text-white/90 normal-case'
         >
           <p>
-            you need a poidh score >1 to vote
+            you need a poidh score of 1 or higher to vote
           </p>
           <a
             href='https://docs.poidh.xyz/features/poidh-score.html'
