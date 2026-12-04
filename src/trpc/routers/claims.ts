@@ -1,8 +1,10 @@
 import { z } from 'zod';
 import { baseProcedure } from '../init';
 import prisma from 'prisma/prisma';
+import { claimVotingProcedures } from './claimVotes';
 
 export const claimsRouter = {
+  ...claimVotingProcedures,
   fetch: baseProcedure
     .input(z.object({ claimId: z.number(), chainId: z.number() }))
     .query(async ({ input }) => {

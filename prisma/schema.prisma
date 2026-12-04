@@ -57,7 +57,6 @@ model Claims {
   isAccepted  Boolean @default(false) @map("is_accepted")
   bountyId    Int     @map("bounty_id")
   owner       String
-
   bounty       Bounties       @relation(fields: [bountyId, chainId], references: [id, chainId])
   issuerUser   Users          @relation(fields: [issuer], references: [address])
   ban          Ban[]
@@ -277,4 +276,18 @@ model IdeaCommentVotes {
   @@id([commentId, address])
   @@index([commentId])
   @@map("IdeaCommentVotes")
+}
+
+model ClaimVotes {
+  claimId   Int      @map("claim_id")
+  chainId   Int      @map("chain_id")
+  address   String   @db.VarChar(42)
+  value     Int
+  weight    Int
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt DateTime @default(now()) @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  @@id([claimId, chainId, address])
+  @@index([address])
+  @@map("ClaimVotes")
 }
