@@ -309,8 +309,7 @@ export default function ClaimVoteButtons({
           className='max-w-xs text-center text-xs text-white/90 normal-case'
         >
           <p>
-            you need at least 1 poidh point to vote on
-            claims
+            you need a poidh score >1 to vote
           </p>
           <a
             href='https://docs.poidh.xyz/features/poidh-score.html'
@@ -319,7 +318,7 @@ export default function ClaimVoteButtons({
             onClick={(event) => event.stopPropagation()}
             className='mt-1 inline-block underline underline-offset-2 hover:text-white'
           >
-            learn how to earn poidh points
+            learn how to increase your score
           </a>
         </div>
       )}
