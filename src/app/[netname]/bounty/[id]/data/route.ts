@@ -1,8 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from 'prisma/prisma';
 import type { Netname, ChainId, Currency } from '@/utils/types';
-import { getUsersDataOrFetchItFromNeynar } from '@/trpc/routers/neynar';
-import { getHumanReadableName } from '@/trpc/routers/web3';
 
 const CHAIN_IDS: Record<Netname, ChainId> = {
   mainnet: 1,
@@ -320,18 +318,34 @@ export async function GET(
       ]),
     ];
 
-    const [neynarUsers, ...names] = await Promise.all([
-      getUsersDataOrFetchItFromNeynar(uniqueUsers),
-
-      ...uniqueUsers.map((addr) => getHumanReadableName(addr)),
-    ]);
+    // Public data requests are read-only. Use cached identities without
+    // triggering live name resolution, Neynar requests or cache writes.
+    const cachedUsers = uniqueUsers.length
+      ? await prisma.usersExtra.findMany({
+          where: {
+            address: { in: uniqueUsers },
+          },
+          select: {
+            address: true,
+            gwei: true,
+            wei: true,
+            ens: true,
+            degenName: true,
+            farcasterTag: true,
+            twitterTag: true,
+          },
+        })
+      : [];
 
     const nameByAddress = new Map(
-      uniqueUsers.map((addr, i) => [addr, names[i]])
+      cachedUsers.map((user) => [
+        user.address.toLowerCase(),
+        user.gwei || user.wei || user.ens || user.degenName || null,
+      ])
     );
 
     const neynarByAddress = new Map(
-      neynarUsers.map((user) => [user.address.toLowerCase(), user])
+      cachedUsers.map((user) => [user.address.toLowerCase(), user])
     );
 
     const claimsData = claims.map((claim) => {
