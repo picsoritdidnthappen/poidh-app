@@ -40,7 +40,9 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     const initial: Theme =
       stored === 'light' || stored === 'dark' || stored === 'cyber'
         ? stored
-        : 'light';
+        : window.matchMedia('(prefers-color-scheme: dark)').matches
+          ? 'dark'
+          : 'light';
 
     setTheme(initial);
     applyTheme(initial);

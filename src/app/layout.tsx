@@ -16,7 +16,6 @@ import { ThemeProvider } from '@/context/ThemeContext';
 import { WALLET_COOKIE_NAME } from '@/utils/walletCookieName';
 import ExternalLinkGate from '@/components/global/ExternalLinkGate';
 
-
 const APP_URL = process.env.NEXT_PUBLIC_URL || 'https://poidh.xyz';
 const APP_NAME = 'poidh';
 const APP_DESCRIPTION =
@@ -112,7 +111,17 @@ export default function RootLayout({
         )}
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem('theme');var valid=t==='light'||t==='dark'||t==='cyber';if(!valid)t='light';document.documentElement.classList.toggle('dark',t==='dark'||t==='cyber');document.documentElement.classList.toggle('cyber',t==='cyber');}catch(e){document.documentElement.classList.remove('dark');document.documentElement.classList.remove('cyber');}})();`,
+            __html: `(function(){
+              var t;
+              try {
+                t = localStorage.getItem('theme');
+              } catch(e) {}
+              if(t !== 'light' && t !== 'dark' && t !== 'cyber') {
+                t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+              }
+              document.documentElement.classList.toggle('dark', t === 'dark' || t === 'cyber');
+              document.documentElement.classList.toggle('cyber', t === 'cyber');
+            })();`,
           }}
         />
       </head>
