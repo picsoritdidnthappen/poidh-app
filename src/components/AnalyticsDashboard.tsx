@@ -128,7 +128,10 @@ function MiniChart({ buckets, series, colors, cumulative, dailyAverage, onSelect
   const bottomY = height - bottom;
   const xx = (i: number) => left + (i + 0.5) * step;
   const yy = (n: number) => bottomY - (n / max) * plotHeight;
-  const interval = Math.max(1, Math.ceil(buckets.length / Math.max(3, Math.floor(plotWidth / 85))));
+  const interval = buckets.length <= 4
+    ? 1
+    : Math.max(1, Math.ceil(buckets.length / Math.max(3, Math.floor(plotWidth / 85))));
+  const labelFontSize = buckets.length <= 4 && step < 65 ? 10 : 11;
   const cumulativePath = values.map((n, i) => `${i ? 'L' : 'M'} ${xx(i)} ${yy(n)}`).join(' ');
   const averagePath = average.map((n, i) => `${i ? 'L' : 'M'} ${xx(i)} ${yy(n)}`).join(' ');
   if (!buckets.length) return <div className='py-24 text-center text-white/70'>no indexed activity for this range</div>;
@@ -153,7 +156,7 @@ function MiniChart({ buckets, series, colors, cumulative, dailyAverage, onSelect
               running += value;
               return <rect key={key} x={x - barWidth / 2} y={y} width={barWidth} height={Math.max(0, h)} fill={colors[key]} rx={1} />;
             })}
-            {index % interval === 0 && <text x={x} y={height - 12} fontSize={11} textAnchor='middle' fill='white' fillOpacity={0.72}>{bucket.label}</text>}
+            {index % interval === 0 && <text x={x} y={height - 12} fontSize={labelFontSize} textAnchor='middle' fill='white' fillOpacity={0.72}>{bucket.label}</text>}
             {selected?.end === bucket.end && selected.start >= bucket.start && <rect x={x - step * 0.45} y={top} width={Math.max(0.5, step * 0.9)} height={plotHeight} stroke='white' strokeOpacity={0.55} fill='white' fillOpacity={0.04} />}
             <rect x={x - step / 2} y={top} width={step} height={plotHeight} fill='transparent'
               role='button' tabIndex={0} aria-label={`${bucket.start} to ${bucket.end}: ${formatMetric(totals[index], metric)}. Show transactions in this period`}
@@ -339,9 +342,9 @@ export default function AnalyticsDashboard() {
             <label className='flex items-center gap-2'>to <input aria-label='To date' type='date' min='2026-01-01' max={summary.throughDate} value={customTo} onChange={(e) => { setCustomTo(e.target.value); setSelected(null); }} className='rounded-lg border border-white/30 bg-[#173e66] px-2 py-1'/></label>
           </div>}
           <div className='flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-4'>
-            <div className='inline-flex flex-wrap rounded-full bg-black/15 p-1 gap-1'>
+            <div className='inline-flex rounded-full bg-black/15 p-1 gap-0.5 sm:gap-1'>
               {(['day', 'week', 'quarter', 'cumulative'] as const).map((item) => <button key={item} onClick={() => { setPeriod(item); setSelected(null); }} aria-pressed={period === item}
-                className={`rounded-full px-3 py-1.5 text-sm ${period === item ? 'bg-white text-[#173e66]' : 'hover:bg-white/10'}`}>{item === 'day' ? 'daily' : item === 'week' ? 'weekly' : item === 'quarter' ? 'quarterly' : 'cumulative'}</button>)}
+                className={`rounded-full px-1 min-[360px]:px-2 sm:px-3 py-1.5 text-[11px] min-[360px]:text-xs sm:text-sm whitespace-nowrap ${period === item ? 'bg-white text-[#173e66]' : 'hover:bg-white/10'}`}>{item === 'day' ? 'daily' : item === 'week' ? 'weekly' : item === 'quarter' ? 'quarterly' : 'cumulative'}</button>)}
             </div>
             <div className='inline-flex rounded-full bg-black/15 p-1 gap-1'>
               {(['chain', 'action'] as const).map((item) => <button key={item} onClick={() => { setDimension(item); setSelected(null); }} aria-pressed={dimension === item}
