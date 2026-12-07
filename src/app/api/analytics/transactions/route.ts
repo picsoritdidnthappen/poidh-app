@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
   const offset = Number(params.get('offset') || '0');
 
   if (!validDay(from) || !validDay(to) || from < '2026-01-01' || to < from ||
-      Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`) > 6 * 86400000 ||
+      Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`) > 91 * 86400000 ||
       (chain !== null && ![1, 42161, 8453].includes(Number(chain))) ||
       (group !== null && !['claims', 'bounties', 'funding', 'voting', 'accepted', 'other'].includes(group)) ||
       !Number.isSafeInteger(offset) || offset < 0 || offset > 100000) {
@@ -46,6 +46,7 @@ export async function GET(request: NextRequest) {
   try {
     // Deduplicate and paginate in PostgreSQL. No unbounded findMany() result
     // is ever transferred to Node just because someone clicks a chart date.
+    // Date ranges support daily, weekly and quarterly drilldowns.
     const rows = await prisma.$queryRaw<TransactionRow[]>`
       WITH first_event AS (
         SELECT DISTINCT ON (t.chain_id, LOWER(t.tx))
@@ -112,7 +113,7 @@ export async function GET(request: NextRequest) {
   } catch (error) {
     console.error('poidh analytics details error', error);
     return NextResponse.json({ error: 'Unable to load transaction details right now.' }, {
-      status: 503, headers: { 'Cache-Control': 'no-store' },
+      status: 503, headers: { 'Cache-Control': 'no-store' }
     });
   }
 }

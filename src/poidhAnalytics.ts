@@ -29,7 +29,7 @@ export type DailyPoint = {
   base: number;
   total: number;
   by: Record<ActionGroup, number>;
-  /** Gross ETH deposited into bounties, not payouts or net TVL. */
+  /** Gross ETH protocol volume: funding, contributions and completed settlements. */
   eth: { ethereum: number; arbitrum: number; base: number; total: number; by: Record<ActionGroup, number> };
 };
 export type AnalyticsSummary = {

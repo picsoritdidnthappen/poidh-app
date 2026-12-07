@@ -6,7 +6,7 @@ import Navbar from '@/components/global/Navbar';
 import { ACTION_GROUPS, CHAINS, type ActionGroup, type AnalyticsSummary, type ChainKey, type DailyPoint } from '@/poidhAnalytics';
 
 type Range = '7d' | '30d' | '90d' | 'all' | 'custom';
-type Period = 'day' | 'week' | 'cumulative';
+type Period = 'day' | 'week' | 'quarter' | 'cumulative';
 type Dimension = 'chain' | 'action';
 type Metric = 'transactions' | 'eth';
 type SeriesKey = ChainKey | ActionGroup;
@@ -56,15 +56,27 @@ function toBucket(point: DailyPoint, metric: Metric): Bucket {
   return { start: point.date, end: point.date, label: niceDate(point.date), count };
 }
 function bucketize(days: DailyPoint[], period: Period, metric: Metric): Bucket[] {
-  if (period !== 'week') return days.map((point) => toBucket(point, metric));
+  if (period !== 'week' && period !== 'quarter') return days.map((point) => toBucket(point, metric));
   const result: Bucket[] = [];
   for (const point of days) {
-    const date = Date.parse(`${point.date}T00:00:00Z`);
-    const weekday = new Date(date).getUTCDay();
-    const monday = new Date(date - ((weekday + 6) % 7) * 86400000).toISOString().slice(0, 10);
+    const date = new Date(`${point.date}T00:00:00Z`);
+    let start: string;
+    let label: string;
+
+    if (period === 'quarter') {
+      const year = date.getUTCFullYear();
+      const quarter = Math.floor(date.getUTCMonth() / 3);
+      start = new Date(Date.UTC(year, quarter * 3, 1)).toISOString().slice(0, 10);
+      label = `Q${quarter + 1} ${year}`;
+    } else {
+      const weekday = date.getUTCDay();
+      start = new Date(date.getTime() - ((weekday + 6) % 7) * 86400000).toISOString().slice(0, 10);
+      label = niceDate(start);
+    }
+
     let latest = result[result.length - 1];
-    if (!latest || latest.start !== monday) {
-      latest = { start: monday, end: point.date, label: niceDate(monday), count: emptyCounts() };
+    if (!latest || latest.start !== start) {
+      latest = { start, end: point.date, label, count: emptyCounts() };
       result.push(latest);
     }
     latest.end = point.date;
@@ -121,8 +133,8 @@ function MiniChart({ buckets, series, colors, cumulative, dailyAverage, onSelect
   const averagePath = average.map((n, i) => `${i ? 'L' : 'M'} ${xx(i)} ${yy(n)}`).join(' ');
   if (!buckets.length) return <div className='py-24 text-center text-white/70'>no indexed activity for this range</div>;
   return (
-    <div ref={chartRef} className='w-full min-w-0 overflow-hidden pb-2' aria-label={`${metric === 'eth' ? 'ETH funding volume' : 'Transaction activity'} chart; click a bar to see transactions on the date`}>
-      <svg viewBox={`0 0 ${width} ${height}`} width='100%' height={height} className='block w-full' role='img' aria-label={metric === 'eth' ? 'poidh indexed ETH deposited into bounties' : 'poidh indexed transaction history'}>
+    <div ref={chartRef} className='w-full min-w-0 overflow-hidden pb-2' aria-label={`${metric === 'eth' ? 'ETH protocol volume' : 'Transaction activity'} chart; click a bar to see transactions in the selected period`}>
+      <svg viewBox={`0 0 ${width} ${height}`} width='100%' height={height} className='block w-full' role='img' aria-label={metric === 'eth' ? 'poidh indexed ETH protocol volume' : 'poidh indexed transaction history'}>
         {[0, 0.25, 0.5, 0.75, 1].map((tick) => {
           const y = yy(max * tick);
           return <g key={tick}>
@@ -142,9 +154,9 @@ function MiniChart({ buckets, series, colors, cumulative, dailyAverage, onSelect
               return <rect key={key} x={x - barWidth / 2} y={y} width={barWidth} height={Math.max(0, h)} fill={colors[key]} rx={1} />;
             })}
             {index % interval === 0 && <text x={x} y={height - 12} fontSize={11} textAnchor='middle' fill='white' fillOpacity={0.72}>{bucket.label}</text>}
-            {selected?.start === bucket.start && <rect x={x - step * 0.45} y={top} width={Math.max(0.5, step * 0.9)} height={plotHeight} stroke='white' strokeOpacity={0.55} fill='white' fillOpacity={0.04} />}
+            {selected?.end === bucket.end && selected.start >= bucket.start && <rect x={x - step * 0.45} y={top} width={Math.max(0.5, step * 0.9)} height={plotHeight} stroke='white' strokeOpacity={0.55} fill='white' fillOpacity={0.04} />}
             <rect x={x - step / 2} y={top} width={step} height={plotHeight} fill='transparent'
-              role='button' tabIndex={0} aria-label={`${bucket.start} to ${bucket.end}: ${formatMetric(totals[index], metric)}. Show transactions on this date`}
+              role='button' tabIndex={0} aria-label={`${bucket.start} to ${bucket.end}: ${formatMetric(totals[index], metric)}. Show transactions in this period`}
               className='cursor-pointer' onClick={() => onSelect(bucket)}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(bucket); } }}>
               <title>{`${bucket.start}${bucket.start !== bucket.end ? ` – ${bucket.end}` : ''}: ${formatMetric(totals[index], metric)}`}</title>
@@ -184,7 +196,7 @@ export default function AnalyticsDashboard() {
     const d = params.get('view');
     const m = params.get('metric');
     if (r && ['7d', '30d', '90d', 'all', 'custom'].includes(r)) setRange(r as Range);
-    if (p && ['day', 'week', 'cumulative'].includes(p)) setPeriod(p as Period);
+    if (p && ['day', 'week', 'quarter', 'cumulative'].includes(p)) setPeriod(p as Period);
     if (d && ['chain', 'action'].includes(d)) setDimension(d as Dimension);
     if (m === 'eth') setMetric('eth');
     if (params.get('from')) setCustomFrom(params.get('from')!);
@@ -224,7 +236,7 @@ export default function AnalyticsDashboard() {
   }, [summary, range, customFrom, customTo]);
   const buckets = useMemo(() => bucketize(days, period, metric), [days, period, metric]);
   const series = useMemo(() => (
-    (dimension === 'chain' ? CHAINS.map((c) => c.key) : metric === 'eth' ? ['bounties', 'funding'] as ActionGroup[] : VISIBLE_ACTION_GROUPS)
+    (dimension === 'chain' ? CHAINS.map((c) => c.key) : metric === 'eth' ? ['bounties', 'funding', 'accepted'] as ActionGroup[] : VISIBLE_ACTION_GROUPS)
       .filter((key) => active.includes(key))
   ), [dimension, metric, active]);
   const palette: Record<string, string> = dimension === 'chain' ? CHAIN_COLORS : ACTION_COLORS;
@@ -279,7 +291,7 @@ export default function AnalyticsDashboard() {
   };
   const exportJson = () => download('poidh-analytics.json', JSON.stringify({ source: summary?.source, metric, days }, null, 2), 'application/json');
   const selectBucket = (bucket: Bucket) => {
-    // If range starts mid-week, drill down only into dates actually in range.
+    // If the range starts mid-week or mid-quarter, drill down only into dates actually in range.
     const first = days[0]?.date || bucket.start;
     setSelected({ ...bucket, start: bucket.start < first ? first : bucket.start });
   };
@@ -295,7 +307,7 @@ export default function AnalyticsDashboard() {
       {summary && <>
         <section className='grid grid-cols-2 lg:grid-cols-4 gap-3' aria-label='Summary statistics'>
           {[
-            [metric === 'eth' ? 'ETH funded' : 'transactions', formatMetric(total, metric)],
+            [metric === 'eth' ? 'ETH volume' : 'transactions', formatMetric(total, metric)],
             ['daily average', formatMetric(average, metric)],
             ['peak day', formatMetric(peak, metric)],
             ['days in range', formatNumber(days.length)],
@@ -306,7 +318,7 @@ export default function AnalyticsDashboard() {
         </section>
         <section className={`${CARD} p-4 sm:p-6 space-y-5`}>
           <div className='flex flex-wrap justify-between items-start gap-3'>
-            <h2 className='text-xl font-semibold'>{metric === 'eth' ? 'ETH funding volume' : 'transaction activity'}</h2>
+            <h2 className='text-xl font-semibold'>{metric === 'eth' ? 'ETH protocol volume' : 'transaction activity'}</h2>
             <div className='flex items-center gap-2'>
               <button onClick={csv} className={`${BUTTON} border-white/30 hover:bg-white/20`}>↓ csv</button>
               <button onClick={exportJson} className={`${BUTTON} border-white/30 hover:bg-white/20`}>↓ json</button>
@@ -327,9 +339,9 @@ export default function AnalyticsDashboard() {
             <label className='flex items-center gap-2'>to <input aria-label='To date' type='date' min='2026-01-01' max={summary.throughDate} value={customTo} onChange={(e) => { setCustomTo(e.target.value); setSelected(null); }} className='rounded-lg border border-white/30 bg-[#173e66] px-2 py-1'/></label>
           </div>}
           <div className='flex flex-wrap items-center justify-between gap-3 border-t border-white/15 pt-4'>
-            <div className='inline-flex rounded-full bg-black/15 p-1 gap-1'>
-              {(['day', 'week', 'cumulative'] as const).map((item) => <button key={item} onClick={() => { setPeriod(item); setSelected(null); }} aria-pressed={period === item}
-                className={`rounded-full px-3 py-1.5 text-sm ${period === item ? 'bg-white text-[#173e66]' : 'hover:bg-white/10'}`}>{item === 'day' ? 'daily' : item === 'week' ? 'weekly' : 'cumulative'}</button>)}
+            <div className='inline-flex flex-wrap rounded-full bg-black/15 p-1 gap-1'>
+              {(['day', 'week', 'quarter', 'cumulative'] as const).map((item) => <button key={item} onClick={() => { setPeriod(item); setSelected(null); }} aria-pressed={period === item}
+                className={`rounded-full px-3 py-1.5 text-sm ${period === item ? 'bg-white text-[#173e66]' : 'hover:bg-white/10'}`}>{item === 'day' ? 'daily' : item === 'week' ? 'weekly' : item === 'quarter' ? 'quarterly' : 'cumulative'}</button>)}
             </div>
             <div className='inline-flex rounded-full bg-black/15 p-1 gap-1'>
               {(['chain', 'action'] as const).map((item) => <button key={item} onClick={() => { setDimension(item); setSelected(null); }} aria-pressed={dimension === item}
@@ -337,7 +349,7 @@ export default function AnalyticsDashboard() {
             </div>
           </div>
           <div className='flex flex-wrap gap-2'>
-            {(dimension === 'chain' ? CHAINS.map((chain) => ({ key: chain.key, label: chain.label })) : (metric === 'eth' ? VISIBLE_ACTION_GROUPS.filter((g) => g === 'bounties' || g === 'funding') : VISIBLE_ACTION_GROUPS).map((group) => ({ key: group, label: group }))).map(({ key, label }) => {
+            {(dimension === 'chain' ? CHAINS.map((chain) => ({ key: chain.key, label: chain.label })) : (metric === 'eth' ? VISIBLE_ACTION_GROUPS.filter((g) => g === 'bounties' || g === 'funding' || g === 'accepted') : VISIBLE_ACTION_GROUPS).map((group) => ({ key: group, label: group }))).map(({ key, label }) => {
               const on = active.includes(key);
               return <button key={key} onClick={() => setActive((old) => on ? old.filter((k) => k !== key) : [...old, key])}
                 aria-pressed={on} className={`inline-flex items-center gap-2 rounded-full border border-white/25 px-3 py-1.5 text-xs ${on ? 'bg-white/10' : 'opacity-45'}`}>
@@ -347,7 +359,7 @@ export default function AnalyticsDashboard() {
           </div>
           <MiniChart buckets={buckets} series={series} colors={palette} metric={metric} cumulative={period === 'cumulative'} dailyAverage={period === 'day'} onSelect={selectBucket} selected={selected}/>
           <div className='flex flex-wrap justify-between gap-2 text-xs text-white/65'>
-            <span>{period === 'day' && <span className='text-[#fff4bd]'>- - 7-day moving average · </span>}click a bar, point, or table row for transactions on that date</span>
+            <span>{period === 'day' && <span className='text-[#fff4bd]'>- - 7-day moving average · </span>}click a bar, point, or table row for transactions in that period</span>
             <span>UTC dates · updated hourly</span>
           </div>
         </section>
@@ -364,7 +376,7 @@ export default function AnalyticsDashboard() {
             {detail.map((item) => <div key={`${item.chainId}:${item.tx}`} className='flex flex-col sm:flex-row gap-2 sm:items-center sm:justify-between py-3 text-sm'>
               <div className='min-w-0 space-y-1'><div className='flex items-center gap-2 text-xs text-white/65'>
                 <span>{item.chain}</span><span>·</span><span>{item.action}</span><span>·</span>
-                <time dateTime={new Date(item.timestamp * 1000).toISOString()}>{new Date(item.timestamp * 1000).toLocaleTimeString('en-US', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' })} UTC</time>
+                <time dateTime={new Date(item.timestamp * 1000).toISOString()}>{selected.start !== selected.end ? `${niceDate(new Date(item.timestamp * 1000).toISOString().slice(0, 10))} · ` : ''}{new Date(item.timestamp * 1000).toLocaleTimeString('en-US', { timeZone: 'UTC', hour: '2-digit', minute: '2-digit' })} UTC</time>
               </div><Link href={item.bountyUrl} className='underline decoration-white/30 underline-offset-4 hover:decoration-white break-words'>{item.title}</Link></div>
               <a href={item.explorerUrl} target='_blank' rel='noopener noreferrer' className='text-xs shrink-0 text-[#dce9ff] underline underline-offset-4'>{item.tx.slice(0, 10)}… ↗</a>
             </div>)}
@@ -373,7 +385,7 @@ export default function AnalyticsDashboard() {
         </section>}
         <section className={`${CARD} overflow-hidden`}>
           <div className='flex justify-between items-center gap-2 p-4 sm:p-6 border-b border-white/20'>
-            <h2 className='text-lg font-semibold'>{metric === 'eth' ? 'daily ETH funded' : 'daily totals'}</h2>
+            <h2 className='text-lg font-semibold'>{metric === 'eth' ? 'daily ETH volume' : 'daily totals'}</h2>
             <p className='text-xs text-white/65'>{metric === 'eth' ? 'values in ETH · click for transaction links' : 'select a row to inspect transactions'}</p>
           </div>
           <div className='max-h-[440px] overflow-auto'>
@@ -408,8 +420,8 @@ export default function AnalyticsDashboard() {
           <p>
             Source: poidh&apos;s indexer-backed PostgreSQL database. Counts unique transaction hashes per chain on v3 bounties, starting January 1, 2026.
             Events within a single transaction count once. Smart-wallet transactions are included; transfers or withdrawals not indexed against a bounty are not included.
-            ETH volume means gross deposits (initial bounty funding plus later contributions), not payouts or current locked balance.
-            Initial deposits are reconstructed from indexed bounty balances and funding/withdrawal events; refunds and payouts are not counted again.
+            ETH volume measures gross protocol activity, including initial bounty funding, subsequent contributions and completed bounty settlements before fees.
+            Initial deposits are reconstructed from indexed bounty balances and funding/withdrawal events. Refunds do not count as additional volume.
             The first indexed event determines the transaction count action category. Summary refreshes hourly, and recent activity may lag chain state.
             Last generated: {new Date(summary.generatedAt).toLocaleString()}.
           </p>
