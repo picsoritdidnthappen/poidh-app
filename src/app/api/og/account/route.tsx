@@ -45,7 +45,7 @@ function getMetrics(params: URLSearchParams): [Metric, Metric] | null {
         : { label: '🏆 bounties paid', value: formatCount(paid) },
       earnedUSD >= paidUSD
         ? { label: '💰 earned', value: formatUSD(earnedUSD) }
-        : { label: '💰 contributed', value: formatUSD(paidUSD) },
+        : { label: '💰 paid', value: formatUSD(paidUSD) },
     ];
   }
 
