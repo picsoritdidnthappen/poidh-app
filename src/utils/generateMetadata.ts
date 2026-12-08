@@ -272,8 +272,14 @@ export const generateMetadataForAccountPage = async ({
       address,
       chain: 'base',
       poidhScore: split.poidhScore,
-      totalBounties: accountActivitiesCount.bounties,
-      totalClaims: accountActivitiesCount.claims,
+      bountiesWon: accountActivitiesCount.completedClaims,
+      bountiesPaid: accountActivitiesCount.completedBounties,
+      usdPaid:
+        split.eth.totalPaid.amountUSD +
+        split.degen.totalPaid.amountUSD,
+      usdEarned:
+        split.eth.totalEarn.amountUSD +
+        split.degen.totalEarn.amountUSD,
     };
 
     const ogImageUrl = getAbsoluteUrl(
