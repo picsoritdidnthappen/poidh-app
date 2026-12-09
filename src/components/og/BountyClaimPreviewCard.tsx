@@ -67,7 +67,7 @@ export default function BountyClaimPreviewCard({
     typeof claimantLabel === 'string' && claimantLabel.trim().length > 0
       ? claimantLabel.trim()
       : fallbackName;
-  const claimPrefix = isWinner ? `winning claim #${claimId} by` : `claim #${claimId} by`;
+  const claimPrefix = `claim #${claimId} by`;
 
   // Geist Mono has fixed-width glyphs. Budget conservatively for the pill
   // so a full wallet fallback fits on its own line in the smaller preview.
@@ -86,16 +86,36 @@ export default function BountyClaimPreviewCard({
     claimPrefix.length + 1 + Array.from(shortName).length > maxPillChars;
   const shownContributors = contributors.slice(0, 4);
   const remainingContributors = Math.max(0, contributorCount - shownContributors.length);
-  const contributorAvatarSize = isPreview ? 18 : 28;
-  const contributorFontSize = isPreview ? 12 : 19;
-  const contributorCellWidth = Math.floor((leftWidth - (isPreview ? 6 : 12)) / 2);
-  const maxContributorChars = Math.max(4, Math.floor((contributorCellWidth - contributorAvatarSize - 8) / (contributorFontSize * 0.65)));
+  const contributorAvatarSize = isPreview ? 24 : 40;
+  const contributorFontSize = isPreview ? 14 : 23;
+  const contributorAvatarGap = isPreview ? 5 : 8;
+  const contributorColumnGap = isPreview ? 10 : 18;
+  const contributorRowGap = isPreview ? 5 : 8;
+  const contributorCellWidth = Math.floor((leftWidth - contributorColumnGap) / 2);
+  const contributorGlyphWidth = contributorFontSize * 0.65;
+  const maxContributorChars = Math.max(4, Math.floor(
+    (contributorCellWidth - contributorAvatarSize - contributorAvatarGap - 2) / contributorGlyphWidth
+  ));
   const truncateContributor = (label: string) => {
     const chars = Array.from(label);
     return chars.length > maxContributorChars
       ? `${chars.slice(0, maxContributorChars - 1).join('')}…`
       : label;
   };
+  // Use a compact two-column grid, sized to the visible names rather than
+  // spreading the contributors across the entire left panel.
+  const contributorLabels = shownContributors.map((participant) => truncateContributor(participant.label));
+  const contributorColumnWidths = [0, 1].map((column) => Math.min(
+    contributorCellWidth,
+    contributorAvatarSize + contributorAvatarGap + 2 + Math.ceil(
+      Math.max(0, ...contributorLabels.filter((_, index) => index % 2 === column)
+        .map((label) => Array.from(label).length)) * contributorGlyphWidth
+    )
+  ));
+  const contributorRows = Array.from(
+    { length: Math.ceil(shownContributors.length / 2) },
+    (_, index) => shownContributors.slice(index * 2, index * 2 + 2)
+  );
   const gold = '#ffda77';
 
   return (
@@ -127,7 +147,7 @@ export default function BountyClaimPreviewCard({
           style={{
             fontSize: isWinner ? (isPreview ? '26px' : '42px') : (isPreview ? '32px' : '54px'),
             fontWeight: 700,
-            lineHeight: 1.14,
+            lineHeight: isWinner ? 1.16 : 1.14,
             margin: 0,
             overflow: 'hidden',
             display: '-webkit-box',
@@ -149,7 +169,9 @@ export default function BountyClaimPreviewCard({
             alignSelf: 'flex-start',
             flexShrink: 0,
             maxWidth: '100%',
-            marginTop: isPreview ? '10px' : '14px',
+            marginTop: isWinner
+              ? (isPreview ? '13px' : stackByline ? '16px' : '22px')
+              : (isPreview ? '10px' : '14px'),
             padding: `${pillPaddingY}px ${pillPaddingX}px`,
             borderRadius: stackByline ? (isPreview ? '12px' : '16px') : '999px',
             backgroundColor: 'rgba(15, 63, 111, 0.38)',
@@ -179,7 +201,7 @@ export default function BountyClaimPreviewCard({
               whiteSpace: 'nowrap',
               overflow: 'hidden',
               textOverflow: 'ellipsis',
-              color: '#ffffff',
+              color: isWinner ? gold : '#ffffff',
               fontWeight: 700,
             }}
           >
@@ -192,12 +214,12 @@ export default function BountyClaimPreviewCard({
           style={{
             display: 'flex',
             fontSize: isWinner ? (isPreview ? '20px' : '31px') : (isPreview ? '22px' : '34px'),
-            ...(isWinner ? { color: gold } : {}),
+            ...(isWinner ? { color: '#ffffff' } : {}),
             fontWeight: 600,
             lineHeight: 1.1,
             whiteSpace: 'nowrap',
-            marginTop: isWinner ? (isPreview ? '10px' : '14px') : 'auto',
-            marginBottom: isWinner ? (isPreview ? '8px' : '12px') : (isPreview ? '12px' : '18px'),
+            marginTop: isWinner ? (isPreview ? '12px' : stackByline ? '14px' : '20px') : 'auto',
+            marginBottom: isWinner ? (isPreview ? '12px' : stackByline ? '14px' : '20px') : (isPreview ? '12px' : '18px'),
             overflow: 'hidden',
           }}
         >
@@ -210,28 +232,32 @@ export default function BountyClaimPreviewCard({
         </div>
 
         {isWinner && shownContributors.length > 0 && (
-          <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, rowGap: isPreview ? 4 : 6 }}>
-            <div style={{ display: 'flex', color: '#eaf4ff', fontSize: isPreview ? 13 : 20 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, rowGap: contributorRowGap }}>
+            <div style={{ display: 'flex', color: '#ffffff', fontSize: isPreview ? 15 : 24, fontWeight: 700, lineHeight: 1.1 }}>
               contributors:
             </div>
-            <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: isPreview ? 6 : 12, rowGap: isPreview ? 4 : 6 }}>
-              {shownContributors.map((participant) => (
-                <div key={participant.address} style={{ display: 'flex', alignItems: 'center', width: contributorCellWidth, columnGap: 5, overflow: 'hidden' }}>
-                  <div style={{ display: 'flex', width: contributorAvatarSize, height: contributorAvatarSize, flexShrink: 0, borderRadius: '50%', overflow: 'hidden' }}>
-                    {participant.pfpUrl ? (
-                      <img src={participant.pfpUrl} alt='' width={contributorAvatarSize} height={contributorAvatarSize} style={{ objectFit: 'cover', borderRadius: '50%' }} />
-                    ) : (
-                      <PatternAvatar seed={participant.address} size={contributorAvatarSize} marginRight='0px' />
-                    )}
-                  </div>
-                  <div style={{ display: 'flex', minWidth: 0, fontSize: contributorFontSize, whiteSpace: 'nowrap', overflow: 'hidden' }}>
-                    {truncateContributor(participant.label)}
-                  </div>
+            <div style={{ display: 'flex', flexDirection: 'column', rowGap: contributorRowGap }}>
+              {contributorRows.map((row, rowIndex) => (
+                <div key={rowIndex} style={{ display: 'flex', alignItems: 'center', columnGap: contributorColumnGap }}>
+                  {row.map((participant, column) => (
+                    <div key={participant.address} style={{ display: 'flex', alignItems: 'center', width: contributorColumnWidths[column], flexShrink: 0, columnGap: contributorAvatarGap, overflow: 'hidden' }}>
+                      <div style={{ display: 'flex', width: contributorAvatarSize, height: contributorAvatarSize, flexShrink: 0, borderRadius: '50%', overflow: 'hidden' }}>
+                        {participant.pfpUrl ? (
+                          <img src={participant.pfpUrl} alt='' width={contributorAvatarSize} height={contributorAvatarSize} style={{ objectFit: 'cover', borderRadius: '50%' }} />
+                        ) : (
+                          <PatternAvatar seed={participant.address} size={contributorAvatarSize} marginRight='0px' />
+                        )}
+                      </div>
+                      <div style={{ display: 'flex', minWidth: 0, fontSize: contributorFontSize, fontWeight: 600, lineHeight: 1.1, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                        {contributorLabels[rowIndex * 2 + column]}
+                      </div>
+                    </div>
+                  ))}
                 </div>
               ))}
             </div>
             {remainingContributors > 0 && (
-              <div style={{ display: 'flex', color: '#eaf4ff', fontSize: isPreview ? 12 : 18 }}>
+              <div style={{ display: 'flex', color: '#eaf4ff', fontSize: isPreview ? 14 : 21, lineHeight: 1.1 }}>
                 {`+ ${remainingContributors} more`}
               </div>
             )}
