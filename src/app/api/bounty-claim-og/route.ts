@@ -10,10 +10,9 @@ import { join } from 'node:path';
 import prisma from 'prisma/prisma';
 import { chains } from '@/utils/config';
 import { resolveHumanReadableNames } from '@/utils/web3';
-import { generateMetadataForBounty } from '@/utils/generateMetadata';
-import BountyClaimPreviewCard, { getClaimImageLayout } from '@/components/og/BountyClaimPreviewCard';
-import type { BountyPreviewData } from '@/components/og/BountyPreviewCard';
-import type { ChainId, Netname } from '@/utils/types';
+import { getBountyOgContext } from '@/utils/generateMetadata';
+import BountyClaimPreviewCard, { getClaimImageLayout, type ClaimPreviewContributor } from '@/components/og/BountyClaimPreviewCard';
+import type { Netname } from '@/utils/types';
 
 export const runtime = 'nodejs';
 
@@ -408,103 +407,68 @@ async function frostClaimImage(
   }
 }
 
-function metadataImageUrl(images: unknown): string | null {
-  const first = Array.isArray(images) ? images[0] : images;
-  if (typeof first === 'string') return first;
-  if (first instanceof URL) return first.toString();
-  if (first && typeof first === 'object' && 'url' in first) {
-    const url = first.url;
-    if (typeof url === 'string') return url;
-    if (url instanceof URL) return url.toString();
-  }
-  return null;
-}
-
-
-/**
- * This is the existing bounty OG name-resolution order, applied to
- * one claimant address instead of a list of contributor addresses.
- * Farcaster username -> ENS/.wei/etc -> shortened wallet.
- */
-async function loadClaimantProfile(address: string, context: string): Promise<{
-  label: string;
-  pfpUrl: string | null;
-}> {
-  const fallbackLabel = address.slice(0, 6);
-  let farcasterTag: string | null = null;
-  let farcasterPfpUrl: string | null = null;
-
-  // Same neynar.usersData endpoint and response fields as /api/og/bounty.
+// Reuse the existing bounty OG identity lookup, in a single batch for the
+// claimant and at most four contributors. All avatars still go through the
+// same bounded public-HTTPS media resolver and Sharp preprocessing.
+async function loadClaimProfiles(addresses: string[], context: string): Promise<Map<string, ClaimPreviewContributor>> {
+  const unique = [...new Set(addresses.map((address) => address.toLowerCase()))];
+  type User = { address: string; farcasterTag: string | null; pfpUrl: string | null };
+  const usersByAddress = new Map<string, User>();
   try {
     const response = await fetch(
       `${APP_URL}/api/trpc/neynar.usersData?input=${encodeURIComponent(
-        JSON.stringify({ json: { addresses: [address] } })
+        JSON.stringify({ json: { addresses: unique } })
       )}`,
       { next: { revalidate: 300 }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
     );
     if (response.ok) {
       const json = await response.json();
-      const users: Array<{
-        address: string;
-        farcasterTag: string | null;
-        pfpUrl: string | null;
-      }> = json?.result?.data?.json ?? [];
-
-      const user = Array.isArray(users)
-        ? users.find(
-            (entry) =>
-              typeof entry?.address === 'string' &&
-              entry.address.toLowerCase() === address.toLowerCase()
-          )
-        : undefined;
-      if (user) {
-        farcasterTag =
-          typeof user.farcasterTag === 'string' && user.farcasterTag.length > 0
-            ? user.farcasterTag
-            : null;
-        farcasterPfpUrl =
-          typeof user.pfpUrl === 'string' && user.pfpUrl.length > 0
-            ? user.pfpUrl
-            : null;
+      const users: unknown = json?.result?.data?.json;
+      if (Array.isArray(users)) {
+        for (const user of users) {
+          if (typeof user?.address !== 'string') continue;
+          const address = user.address.toLowerCase();
+          if (!unique.includes(address)) continue;
+          usersByAddress.set(address, {
+            address,
+            farcasterTag: typeof user.farcasterTag === 'string' && user.farcasterTag.trim() ? user.farcasterTag.trim() : null,
+            pfpUrl: typeof user.pfpUrl === 'string' && user.pfpUrl.trim() ? user.pfpUrl : null,
+          });
+        }
       }
     }
   } catch {
-    // Non-fatal, like the existing bounty OG Farcaster lookup.
+    // Identity service outages must not prevent image generation.
   }
-
-  // Match BountyPreviewCard's resolveHumanReadableNames fallback.
-  let resolvedName: string | null = null;
-  if (!farcasterTag) {
-    try {
-      const names = await resolveHumanReadableNames([address]);
-      const match = names?.[address];
-      resolvedName = typeof match === 'string' && match.length > 0 ? match : null;
-    } catch {
-      // A name-service outage must not break claim image generation.
+  const unresolved = unique.filter((address) => !usersByAddress.get(address)?.farcasterTag);
+  const names = unresolved.length
+    ? await resolveHumanReadableNames(unresolved).catch(() => ({} as Record<string, string>))
+    : {} as Record<string, string>;
+  const profiles = await Promise.all(unique.map(async (address): Promise<ClaimPreviewContributor> => {
+    const user = usersByAddress.get(address);
+    let pfpUrl: string | null = null;
+    if (user?.pfpUrl) {
+      try {
+        const avatar = await resolveImage(user.pfpUrl, context + ':avatar:' + address.slice(0, 6));
+        if (avatar) {
+          const { default: sharp } = await import('sharp');
+          const png = await sharp(avatar.bytes, { animated: false, limitInputPixels: 25_000_000 })
+            .timeout({ seconds: 5 })
+            .rotate()
+            .resize(108, 108, { fit: 'cover', position: 'centre' })
+            .png()
+            .toBuffer();
+          pfpUrl = `data:image/png;base64,${png.toString('base64')}`;
+        }
+      } catch (error) {
+        console.warn('Claim OG avatar preprocessing failed', { context, error });
+      }
     }
-  }
-
-  // Keep the OG renderer from depending on a third-party avatar fetch.
-  const avatar = farcasterPfpUrl ? await resolveImage(farcasterPfpUrl, context + ':avatar') : null;
-  let pfpUrl: string | null = null;
-  if (avatar) {
-    try {
-      const { default: sharp } = await import('sharp');
-      const png = await sharp(avatar.bytes, { animated: false, limitInputPixels: 25_000_000 })
-        .timeout({ seconds: 5 })
-        .rotate()
-        .resize(108, 108, { fit: 'cover', position: 'centre' })
-        .png()
-        .toBuffer();
-      pfpUrl = `data:image/png;base64,${png.toString('base64')}`;
-    } catch (error) {
-      console.warn('Claim OG avatar preprocessing failed', { context, error });
-    }
-  }
-  return {
-    label: farcasterTag ?? resolvedName ?? fallbackLabel,
-    pfpUrl,
-  };
+    const match = names?.[address];
+    const resolvedName = typeof match === 'string' && match.length > 0 ? match : null;
+    return { address, label: user?.farcasterTag || resolvedName || address.slice(0, 6), pfpUrl };
+  }));
+  return new Map(profiles.map((profile) => [profile.address, profile]));
 }
 
 export async function GET(request: NextRequest) {
@@ -513,6 +477,8 @@ export async function GET(request: NextRequest) {
   const rawBounty = url.searchParams.get('bounty') ?? '';
   const rawClaim = url.searchParams.get('claim') ?? '';
   const rawFormat = url.searchParams.get('imageFormat');
+  // Only default bounty metadata selects the celebration image variant.
+  const wantsWinnerCard = url.searchParams.get('v') === 'winner-1';
   const imageFormat = rawFormat === 'preview' ? 'preview' : 'og';
 
   if (
@@ -538,7 +504,8 @@ export async function GET(request: NextRequest) {
   }
 
   try {
-    const claim = await prisma.claims.findFirst({
+    // Validate the requested claim first, before fetching the bounty and price.
+    const requestedClaim = await prisma.claims.findFirst({
       where: {
         id: claimId,
         bountyId,
@@ -546,60 +513,45 @@ export async function GET(request: NextRequest) {
         ban: { none: {} },
         bounty: { is: { ban: { none: {} } } },
       },
-      select: {
-        id: true,
-        url: true,
-        title: true,
-        issuer: true,
-      },
+      select: { id: true, url: true, title: true, issuer: true, isAccepted: true },
     });
-
-    if (!claim) {
+    if (!requestedClaim) {
       return new Response('Claim not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
     }
-
-    // This is the exact data source used by the ordinary bounty OG card.
-    // Parsing the generated URL preserves the same title, reward and USD rate.
-    const metadata = await generateMetadataForBounty({
-      params: { id: String(bountyId), netname: net },
-    });
-    const defaultOgUrl = metadataImageUrl(metadata.openGraph?.images);
-    if (!defaultOgUrl) {
-      return new Response('Bounty metadata unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    // Fetch the exact same bounty/price/participant data as ordinary OG cards.
+    // The image variant is selected by metadata, but winner eligibility
+    // must always be verified against indexed state.
+    const ogContext = await getBountyOgContext(net, bountyId);
+    if (!ogContext || ogContext.bounty.ban.length) {
+      return new Response('Bounty not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
     }
-
-    const defaultImageUrl = new URL(defaultOgUrl, APP_URL);
-    if (defaultImageUrl.origin !== new URL(APP_URL).origin ||
-        defaultImageUrl.pathname !== '/api/og/bounty') {
-      return new Response('Bounty OG image unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
-    }
-
-    const input = defaultImageUrl.searchParams;
-    const title = input.get('title');
-    const amount = input.get('amount');
-    const rawCurrencyRate = input.get('currencyRate');
-    const currencyRate = Number(rawCurrencyRate);
-    if (!title || !amount || rawCurrencyRate === null || !Number.isFinite(currencyRate)) {
+    const { bounty, bountyData } = ogContext;
+    // Preserve the original preview-data validation now that the data is
+    // passed directly rather than extracted from a generated image URL.
+    if (!bountyData.title || bountyData.amount == null ||
+        String(bountyData.amount) === '' || !Number.isFinite(bountyData.currencyRate)) {
       return new Response('Bounty preview data unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
-
-    const bountyData: BountyPreviewData = {
-      title,
-      amount,
-      chainId: chain.id as ChainId,
-      currencyRate,
-      participants: [],
-    };
-
+    // Never substitute a different claim's artwork. A celebration image
+    // requires both the internal variant and a confirmed, accepted claim.
+    const claim = requestedClaim;
+    const isWinner = wantsWinnerCard && claim.isAccepted &&
+      !bounty.inProgress && !bounty.isCanceled;
+    const contributorAddresses = isWinner ? bountyData.participants.slice(0, 4) : [];
+    const contributorCount = isWinner ? bounty.participations.length : 0;
     const isPreview = imageFormat === 'preview';
-    const context = `${net}/${bountyId}/${claimId}`;
-    const [claimImage, fontData, claimantProfile] = await Promise.all([
+    const context = `${net}/${bountyId}/${claim.id}`;
+    const [claimImage, fontData, profiles] = await Promise.all([
       typeof claim.url === 'string' && claim.url.trim()
         ? resolveImage(claim.url, context + ':artwork', true)
         : Promise.resolve(null),
       loadFont(),
-      loadClaimantProfile(claim.issuer, context),
+      loadClaimProfiles([claim.issuer, ...contributorAddresses], context),
     ]);
+    const profileFor = (address: string): ClaimPreviewContributor =>
+      profiles.get(address.toLowerCase()) ?? { address, label: address.slice(0, 6), pfpUrl: null };
+    const claimantProfile = profileFor(claim.issuer);
+    const contributors = contributorAddresses.map(profileFor);
 
     // Same deterministic seed as the homepage, even for broken media.
     const placeholderSeed = `${chain.id}-${claim.id}-${claim.issuer}`;
@@ -618,7 +570,7 @@ export async function GET(request: NextRequest) {
       usingPlaceholder = true;
       prepared = await frostClaimImage(placeholderMedia, imageFormat);
     }
-    const render = async (media: { src: string; hasFrosting: boolean }, pfpUrl: string | null) => {
+    const render = async (media: { src: string; hasFrosting: boolean }, pfpUrl: string | null, includeContributorAvatars = true) => {
       const image = new ImageResponse(
         createElement(BountyClaimPreviewCard, {
           bountyData,
@@ -629,6 +581,9 @@ export async function GET(request: NextRequest) {
           claimantAddress: claim.issuer,
           claimantPfpUrl: pfpUrl,
           claimantLabel: claimantProfile.label,
+          isWinner,
+          contributors: includeContributorAvatars ? contributors : contributors.map((participant) => ({ ...participant, pfpUrl: null })),
+          contributorCount,
           imageFormat,
         }),
         {
@@ -650,14 +605,14 @@ export async function GET(request: NextRequest) {
       cacheControl = PLACEHOLDER_CACHE_CONTROL;
       // A broken avatar must not cause good claim artwork to be discarded.
       try {
-        if (!claimantProfile.pfpUrl) throw error;
-        png = await render(prepared, null);
+        if (!claimantProfile.pfpUrl && !contributors.some((participant) => participant.pfpUrl)) throw error;
+        png = await render(prepared, null, false);
       } catch (retryError) {
         if (usingPlaceholder) throw retryError;
         console.warn('Claim OG artwork render failed; using placeholder', { context, error: retryError });
         usingPlaceholder = true;
         const fallback = await frostClaimImage(placeholderMedia, imageFormat);
-        png = await render(fallback, null);
+        png = await render(fallback, null, false);
       }
     }
 

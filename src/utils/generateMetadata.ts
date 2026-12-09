@@ -1,3 +1,5 @@
+import prisma from 'prisma/prisma';
+import { cache } from 'react';
 import { chains } from '@/utils/config';
 import { generateDynamicOGUrl } from '@/utils/og';
 import { Netname } from '@/utils/types';
@@ -74,6 +76,69 @@ function getOgImage(url: string, alt: string) {
   };
 }
 
+// Shared data source for ordinary bounty cards and claim/winner cards.
+// The request-scoped query client still shares these queries with the page.
+export const getBountyOgContext = cache(async (netname: Netname, id: number) => {
+  if (!Object.prototype.hasOwnProperty.call(chains, netname) ||
+      !Number.isSafeInteger(id) || id < 0 || id > 2147483647) {
+    return null;
+  }
+  const chain = chains[netname as keyof typeof chains];
+  const queryClient = getQueryClient();
+  const [price, bounty] = await Promise.all([
+    queryClient.query(
+      trpc.web3.fetchPrice.queryOptions({ currency: chain.currency })
+    ),
+    Promise.all([
+      queryClient.query(
+        trpc.bounties.fetch.queryOptions({ id, chainId: chain.id })
+      ),
+      queryClient.query(
+        trpc.bounties.participations.queryOptions({
+          bountyId: id,
+          chainId: chain.id,
+        })
+      ),
+    ])
+      .then(([bounty, participations]) => ({ ...bounty, participations }))
+      .catch(() => null),
+  ]);
+  if (!bounty) return null;
+
+  return {
+    bounty,
+    bountyData: {
+      title: bounty.title.slice(0, 100),
+      amount: bounty.amount,
+      chainId: chain.id,
+      currencyRate: price,
+      participants: getSortedParticipants(bounty.participations),
+    },
+  };
+});
+
+// Only public, accepted claims on completed, non-canceled bounties qualify.
+// Keep this cached per request, not across requests or deployments.
+export const getConfirmedWinningClaim = cache(async (chainId: number, bountyId: number) => {
+  return prisma.claims.findFirst({
+    where: {
+      bountyId,
+      chainId,
+      isAccepted: true,
+      ban: { none: {} },
+      bounty: {
+        is: {
+          inProgress: false,
+          isCanceled: false,
+          ban: { none: {} },
+        },
+      },
+    },
+    select: { id: true, title: true, url: true, issuer: true },
+    orderBy: { id: 'asc' },
+  });
+});
+
 export const generateMetadataForBounty = async ({
   params,
 }: {
@@ -82,37 +147,10 @@ export const generateMetadataForBounty = async ({
     netname: Netname;
   };
 }): Promise<Metadata> => {
-  const chain = chains[params.netname as keyof typeof chains];
-
-  const id = Number(params.id);
-
   const canonicalUrl = `${APP_URL}/${params.netname}/bounty/${params.id}`;
-
-  // Same queries the bounty page prefetches. Going through the per-request
-  // query client means the page reuses these instead of hitting the DB again.
-  const queryClient = getQueryClient();
-  const [price, bounty] = await Promise.all([
-    queryClient.query(
-      trpc.web3.fetchPrice.queryOptions({ currency: chain.currency })
-    ),
-    Number.isNaN(id)
-      ? null
-      : Promise.all([
-          queryClient.query(
-            trpc.bounties.fetch.queryOptions({ id, chainId: chain.id })
-          ),
-          queryClient.query(
-            trpc.bounties.participations.queryOptions({
-              bountyId: id,
-              chainId: chain.id,
-            })
-          ),
-        ])
-          .then(([bounty, participations]) => ({ ...bounty, participations }))
-          .catch(() => null),
-  ]);
-
-  if (!bounty) {
+  const id = Number(params.id);
+  const context = await getBountyOgContext(params.netname, id);
+  if (!context) {
     const frame = buildFrame({
       previewImageUrl: APP_OG_IMAGE_URL,
       params,
@@ -120,17 +158,14 @@ export const generateMetadataForBounty = async ({
 
     return {
       metadataBase: new URL(APP_URL),
-
       title: DEFAULT_TITLE,
       description: DEFAULT_DESCRIPTION,
-
       alternates: {
         canonical: canonicalUrl,
         types: {
           'application/json': `${canonicalUrl}/data`,
         },
       },
-
       openGraph: {
         title: DEFAULT_TITLE,
         description: DEFAULT_DESCRIPTION,
@@ -142,86 +177,75 @@ export const generateMetadataForBounty = async ({
         type: 'website',
         locale: 'en_US',
       },
-
       twitter: {
         card: 'summary_large_image',
         title: DEFAULT_TITLE,
         description: DEFAULT_DESCRIPTION,
         images: [APP_OG_IMAGE_URL],
       },
-
       other: {
         'fc:frame': JSON.stringify(frame),
       },
     } satisfies Metadata;
   }
 
+  const { bounty, bountyData } = context;
   const socialDescription = getSocialDescription(bounty.description);
+  const winner = !bounty.inProgress && !bounty.isCanceled && !bounty.ban.length
+    ? await getConfirmedWinningClaim(bountyData.chainId, id).catch((error) => {
+        console.warn('Unable to select confirmed winner for bounty OG', error);
+        return null;
+      })
+    : null;
 
-  const bountyDataObject = {
-    title: bounty.title.slice(0, 100),
-    amount: bounty.amount,
-    chainId: chain.id,
-    currencyRate: price,
-    participants: getSortedParticipants(bounty.participations),
+  // Different image URLs keep a pre-completion claim image from being reused
+  // by the CDN. The version is a cache key only; the renderer independently
+  // checks indexed bounty and claim state before drawing the winner treatment.
+  const imageUrlFor = (imageFormat: 'og' | 'preview') => {
+    if (winner) {
+      const url = new URL('/api/bounty-claim-og', APP_URL);
+      url.searchParams.set('netname', params.netname);
+      url.searchParams.set('bounty', String(id));
+      url.searchParams.set('claim', String(winner.id));
+      url.searchParams.set('imageFormat', imageFormat);
+      url.searchParams.set('v', 'winner-1');
+      return url.toString();
+    }
+    return getAbsoluteUrl(generateDynamicOGUrl({
+      type: 'bounty',
+      dataObject: bountyData,
+      ...(imageFormat === 'preview' ? { imageFormat: 'preview' as const } : {}),
+    }));
   };
-
-  /**
-   * Generate these URLs once and reuse them everywhere.
-   *
-   * This ensures OpenGraph and Twitter see the exact same
-   * canonical OG image URL.
-   */
-  const ogImageUrl = getAbsoluteUrl(
-    generateDynamicOGUrl({
-      type: 'bounty',
-      dataObject: bountyDataObject,
-    })
-  );
-
-  const previewImageUrl = getAbsoluteUrl(
-    generateDynamicOGUrl({
-      type: 'bounty',
-      dataObject: bountyDataObject,
-      imageFormat: 'preview',
-    })
-  );
-
-  const frame = buildFrame({
-    previewImageUrl,
-    params,
-  });
+  const ogImageUrl = imageUrlFor('og');
+  const previewImageUrl = imageUrlFor('preview');
+  const frame = buildFrame({ previewImageUrl, params });
 
   return {
     metadataBase: new URL(APP_URL),
-
     title: bounty.title,
     description: socialDescription,
-
     alternates: {
       canonical: canonicalUrl,
       types: {
         'application/json': `${canonicalUrl}/data`,
       },
     },
-
     openGraph: {
       title: bounty.title,
       description: socialDescription,
       siteName: APP_NAME,
       url: canonicalUrl,
-      images: [getOgImage(ogImageUrl, `${bounty.title} on poidh`)],
+      images: [getOgImage(ogImageUrl, winner ? `winning claim: ${winner.title} on poidh` : `${bounty.title} on poidh`)],
       type: 'website',
       locale: 'en_US',
     },
-
     twitter: {
       card: 'summary_large_image',
       title: bounty.title,
       description: socialDescription,
       images: [ogImageUrl],
     },
-
     other: {
       'fc:frame': JSON.stringify(frame),
     },

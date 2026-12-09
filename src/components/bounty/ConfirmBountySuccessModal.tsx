@@ -93,7 +93,7 @@ export default function ConfirmBountySuccessModal({
       `/${chain.slug}/bounty/${bountyId}`,
       window.location.origin
     );
-    url.searchParams.set('claim', String(claimId));
+    url.searchParams.set('utm_source', 'winner');
     return url;
   };
 
