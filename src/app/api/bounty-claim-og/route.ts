@@ -464,7 +464,9 @@ async function loadClaimProfiles(addresses: string[], context: string): Promise<
         console.warn('Claim OG avatar preprocessing failed', { context, error });
       }
     }
-    return { address, label: user?.farcasterTag || names[address] || address.slice(0, 6), pfpUrl };
+    const match = names?.[address];
+    const resolvedName = typeof match === 'string' && match.length > 0 ? match : null;
+    return { address, label: user?.farcasterTag || resolvedName || address.slice(0, 6), pfpUrl };
   }));
   return new Map(profiles.map((profile) => [profile.address, profile]));
 }
@@ -521,6 +523,12 @@ export async function GET(request: NextRequest) {
       return new Response('Bounty not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
     }
     const { bounty, bountyData } = ogContext;
+    // Preserve the original preview-data validation now that the data is
+    // passed directly rather than extracted from a generated image URL.
+    if (!bountyData.title || bountyData.amount == null ||
+        String(bountyData.amount) === '' || !Number.isFinite(bountyData.currencyRate)) {
+      return new Response('Bounty preview data unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+    }
     const winner = !bounty.inProgress && !bounty.isCanceled
       ? (requestedClaim.isAccepted ? requestedClaim : await getConfirmedWinningClaim(chain.id, bountyId))
       : null;
