@@ -4,6 +4,12 @@ import { getChainById } from '@/utils/config';
 import PatternAvatar from '@/components/global/PatternAvatar';
 import type { BountyPreviewData } from '@/components/og/BountyPreviewCard';
 
+export type ClaimPreviewContributor = {
+  address: string;
+  label: string;
+  pfpUrl: string | null;
+};
+
 // Shared by the renderer and the server-side image preprocessing.
 export function getClaimImageLayout(imageFormat: 'og' | 'preview') {
   const isPreview = imageFormat === 'preview';
@@ -28,6 +34,9 @@ export default function BountyClaimPreviewCard({
   claimantAddress,
   claimantPfpUrl,
   imageFormat = 'og',
+  isWinner = false,
+  contributors = [],
+  contributorCount = 0,
 }: {
   bountyData: BountyPreviewData;
   claimImage: string;
@@ -38,6 +47,9 @@ export default function BountyClaimPreviewCard({
   claimantPfpUrl?: string | null;
   claimantLabel?: string | null;
   imageFormat?: 'og' | 'preview';
+  isWinner?: boolean;
+  contributors?: ClaimPreviewContributor[];
+  contributorCount?: number;
 }) {
   const chain = getChainById({ chainId: bountyData.chainId });
   const isPreview = imageFormat === 'preview';
@@ -47,7 +59,7 @@ export default function BountyClaimPreviewCard({
   const avatarSize = isPreview ? 34 : 54;
   const outerPadding = isPreview ? 16 : 42;
   const columnGap = isPreview ? 18 : 34;
-  const bylineFontSize = isPreview ? 18 : 28;
+  const bylineFontSize = isWinner ? (isPreview ? 16 : 23) : (isPreview ? 18 : 28);
   const pillPaddingX = isPreview ? 10 : 16;
   const pillPaddingY = isPreview ? 7 : 10;
   const fallbackName = claimantAddress.slice(0, 6);
@@ -55,7 +67,7 @@ export default function BountyClaimPreviewCard({
     typeof claimantLabel === 'string' && claimantLabel.trim().length > 0
       ? claimantLabel.trim()
       : fallbackName;
-  const claimPrefix = `claim #${claimId} by`;
+  const claimPrefix = isWinner ? `winning claim #${claimId} by` : `claim #${claimId} by`;
 
   // Geist Mono has fixed-width glyphs. Budget conservatively for the pill
   // so a full wallet fallback fits on its own line in the smaller preview.
@@ -72,6 +84,19 @@ export default function BountyClaimPreviewCard({
       : displayName;
   const stackByline =
     claimPrefix.length + 1 + Array.from(shortName).length > maxPillChars;
+  const shownContributors = contributors.slice(0, 4);
+  const remainingContributors = Math.max(0, contributorCount - shownContributors.length);
+  const contributorAvatarSize = isPreview ? 18 : 28;
+  const contributorFontSize = isPreview ? 12 : 19;
+  const contributorCellWidth = Math.floor((leftWidth - (isPreview ? 6 : 12)) / 2);
+  const maxContributorChars = Math.max(4, Math.floor((contributorCellWidth - contributorAvatarSize - 8) / (contributorFontSize * 0.65)));
+  const truncateContributor = (label: string) => {
+    const chars = Array.from(label);
+    return chars.length > maxContributorChars
+      ? `${chars.slice(0, maxContributorChars - 1).join('')}…`
+      : label;
+  };
+  const gold = '#ffda77';
 
   return (
     <div
@@ -100,13 +125,13 @@ export default function BountyClaimPreviewCard({
       >
         <h3
           style={{
-            fontSize: isPreview ? '32px' : '54px',
+            fontSize: isWinner ? (isPreview ? '26px' : '42px') : (isPreview ? '32px' : '54px'),
             fontWeight: 700,
             lineHeight: 1.14,
             margin: 0,
             overflow: 'hidden',
             display: '-webkit-box',
-            WebkitLineClamp: 4,
+            WebkitLineClamp: isWinner ? 3 : 4,
             WebkitBoxOrient: 'vertical',
             wordWrap: 'break-word',
             textOverflow: 'ellipsis',
@@ -128,7 +153,7 @@ export default function BountyClaimPreviewCard({
             padding: `${pillPaddingY}px ${pillPaddingX}px`,
             borderRadius: stackByline ? (isPreview ? '12px' : '16px') : '999px',
             backgroundColor: 'rgba(15, 63, 111, 0.38)',
-            border: '1px solid rgba(255,255,255,0.30)',
+            border: isWinner ? '1px solid rgba(255,218,119,0.65)' : '1px solid rgba(255,255,255,0.30)',
             fontSize: `${bylineFontSize}px`,
             lineHeight: 1.2,
             overflow: 'hidden',
@@ -139,7 +164,7 @@ export default function BountyClaimPreviewCard({
               display: 'flex',
               flexShrink: 0,
               whiteSpace: 'nowrap',
-              color: '#eaf4ff',
+              color: isWinner ? gold : '#eaf4ff',
               fontWeight: 500,
               marginRight: stackByline ? '0px' : (isPreview ? '9px' : '15px'),
               marginBottom: stackByline ? (isPreview ? '3px' : '4px') : '0px',
@@ -166,12 +191,13 @@ export default function BountyClaimPreviewCard({
         <div
           style={{
             display: 'flex',
-            fontSize: isPreview ? '22px' : '34px',
+            fontSize: isWinner ? (isPreview ? '20px' : '31px') : (isPreview ? '22px' : '34px'),
+            ...(isWinner ? { color: gold } : {}),
             fontWeight: 600,
             lineHeight: 1.1,
             whiteSpace: 'nowrap',
-            marginTop: 'auto',
-            marginBottom: isPreview ? '12px' : '18px',
+            marginTop: isWinner ? (isPreview ? '10px' : '14px') : 'auto',
+            marginBottom: isWinner ? (isPreview ? '8px' : '12px') : (isPreview ? '12px' : '18px'),
             overflow: 'hidden',
           }}
         >
@@ -183,8 +209,37 @@ export default function BountyClaimPreviewCard({
           })}
         </div>
 
+        {isWinner && shownContributors.length > 0 && (
+          <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, rowGap: isPreview ? 4 : 6 }}>
+            <div style={{ display: 'flex', color: '#eaf4ff', fontSize: isPreview ? 13 : 20 }}>
+              contributors:
+            </div>
+            <div style={{ display: 'flex', flexWrap: 'wrap', columnGap: isPreview ? 6 : 12, rowGap: isPreview ? 4 : 6 }}>
+              {shownContributors.map((participant) => (
+                <div key={participant.address} style={{ display: 'flex', alignItems: 'center', width: contributorCellWidth, columnGap: 5, overflow: 'hidden' }}>
+                  <div style={{ display: 'flex', width: contributorAvatarSize, height: contributorAvatarSize, flexShrink: 0, borderRadius: '50%', overflow: 'hidden' }}>
+                    {participant.pfpUrl ? (
+                      <img src={participant.pfpUrl} alt='' width={contributorAvatarSize} height={contributorAvatarSize} style={{ objectFit: 'cover', borderRadius: '50%' }} />
+                    ) : (
+                      <PatternAvatar seed={participant.address} size={contributorAvatarSize} marginRight='0px' />
+                    )}
+                  </div>
+                  <div style={{ display: 'flex', minWidth: 0, fontSize: contributorFontSize, whiteSpace: 'nowrap', overflow: 'hidden' }}>
+                    {truncateContributor(participant.label)}
+                  </div>
+                </div>
+              ))}
+            </div>
+            {remainingContributors > 0 && (
+              <div style={{ display: 'flex', color: '#eaf4ff', fontSize: isPreview ? 12 : 18 }}>
+                {`+ ${remainingContributors} more`}
+              </div>
+            )}
+          </div>
+        )}
         <div
           style={{
+            ...(isWinner ? { marginTop: 'auto', flexShrink: 0 } : {}),
             height: isPreview ? '42px' : '64px',
             display: 'flex',
             alignItems: 'center',
@@ -212,7 +267,8 @@ export default function BountyClaimPreviewCard({
           alignSelf: 'flex-start',
           overflow: 'hidden',
           borderRadius: isPreview ? '10px' : '18px',
-          border: `${borderSize}px solid rgba(255,255,255,0.8)`,
+          border: `${borderSize}px solid ${isWinner ? gold : 'rgba(255,255,255,0.8)'}`,
+          ...(isWinner ? { boxShadow: '0 0 18px rgba(255,218,119,0.48)' } : {}),
           backgroundColor: '#163a55',
         }}
       >
@@ -229,6 +285,16 @@ export default function BountyClaimPreviewCard({
           }}
         />
 
+        {isWinner && (
+          <div style={{ position: 'absolute', top: isPreview ? 9 : 18, left: isPreview ? 9 : 18, display: 'flex', alignItems: 'center', borderRadius: 999, padding: isPreview ? '6px 10px' : '10px 18px', backgroundColor: gold, color: '#503817', fontSize: isPreview ? 16 : 28, fontWeight: 700 }}>
+            🏆 winner
+          </div>
+        )}
+        {isWinner && (
+          <div style={{ position: 'absolute', top: isPreview ? 12 : 22, right: isPreview ? 12 : 22, display: 'flex', color: gold, fontSize: isPreview ? 20 : 36 }}>
+            ✦
+          </div>
+        )}
         {/* Frosting is already baked into the image by Sharp. A gentle
             neutral fade is used only if image processing is unavailable. */}
         {!claimImageHasFrosting && (
@@ -287,6 +353,7 @@ export default function BountyClaimPreviewCard({
               width: `${avatarSize}px`,
               height: `${avatarSize}px`,
               borderRadius: '50%',
+              ...(isWinner ? { border: `${isPreview ? 2 : 3}px solid ${gold}` } : {}),
               flexShrink: 0,
               display: 'flex',
               alignItems: 'center',
