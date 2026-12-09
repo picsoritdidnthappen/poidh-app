@@ -86,11 +86,11 @@ export default function BountyClaimPreviewCard({
     claimPrefix.length + 1 + Array.from(shortName).length > maxPillChars;
   const shownContributors = contributors.slice(0, 4);
   const remainingContributors = Math.max(0, contributorCount - shownContributors.length);
-  const contributorAvatarSize = isPreview ? 24 : 40;
-  const contributorFontSize = isPreview ? 14 : 23;
+  const contributorAvatarSize = isPreview ? 21 : 35;
+  const contributorFontSize = isPreview ? 13 : 21;
   const contributorAvatarGap = isPreview ? 5 : 8;
-  const contributorColumnGap = isPreview ? 10 : 18;
-  const contributorRowGap = isPreview ? 5 : 8;
+  const contributorColumnGap = isPreview ? 13 : 24;
+  const contributorRowGap = isPreview ? 7 : 12;
   const contributorCellWidth = Math.floor((leftWidth - contributorColumnGap) / 2);
   const contributorGlyphWidth = contributorFontSize * 0.65;
   const maxContributorChars = Math.max(4, Math.floor(
@@ -219,7 +219,7 @@ export default function BountyClaimPreviewCard({
             lineHeight: 1.1,
             whiteSpace: 'nowrap',
             marginTop: isWinner ? (isPreview ? '12px' : stackByline ? '14px' : '20px') : 'auto',
-            marginBottom: isWinner ? (isPreview ? '12px' : stackByline ? '14px' : '20px') : (isPreview ? '12px' : '18px'),
+            marginBottom: isWinner ? (isPreview ? '17px' : stackByline ? '20px' : '27px') : (isPreview ? '12px' : '18px'),
             overflow: 'hidden',
           }}
         >
@@ -233,7 +233,7 @@ export default function BountyClaimPreviewCard({
 
         {isWinner && shownContributors.length > 0 && (
           <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, rowGap: contributorRowGap }}>
-            <div style={{ display: 'flex', color: '#ffffff', fontSize: isPreview ? 15 : 24, fontWeight: 700, lineHeight: 1.1 }}>
+            <div style={{ display: 'flex', color: '#ffffff', fontSize: isPreview ? 14 : 22, fontWeight: 700, lineHeight: 1.1, marginBottom: isPreview ? 3 : 5 }}>
               contributors:
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', rowGap: contributorRowGap }}>
@@ -257,7 +257,7 @@ export default function BountyClaimPreviewCard({
               ))}
             </div>
             {remainingContributors > 0 && (
-              <div style={{ display: 'flex', color: '#eaf4ff', fontSize: isPreview ? 14 : 21, lineHeight: 1.1 }}>
+              <div style={{ display: 'flex', color: '#eaf4ff', fontSize: isPreview ? 13 : 19, lineHeight: 1.1 }}>
                 {`+ ${remainingContributors} more`}
               </div>
             )}
