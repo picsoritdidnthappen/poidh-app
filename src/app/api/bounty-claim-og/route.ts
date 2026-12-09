@@ -10,7 +10,7 @@ import { join } from 'node:path';
 import prisma from 'prisma/prisma';
 import { chains } from '@/utils/config';
 import { resolveHumanReadableNames } from '@/utils/web3';
-import { getBountyOgContext, getConfirmedWinningClaim } from '@/utils/generateMetadata';
+import { getBountyOgContext } from '@/utils/generateMetadata';
 import BountyClaimPreviewCard, { getClaimImageLayout, type ClaimPreviewContributor } from '@/components/og/BountyClaimPreviewCard';
 import type { Netname } from '@/utils/types';
 
@@ -477,6 +477,8 @@ export async function GET(request: NextRequest) {
   const rawBounty = url.searchParams.get('bounty') ?? '';
   const rawClaim = url.searchParams.get('claim') ?? '';
   const rawFormat = url.searchParams.get('imageFormat');
+  // Only default bounty metadata selects the celebration image variant.
+  const wantsWinnerCard = url.searchParams.get('v') === 'winner-1';
   const imageFormat = rawFormat === 'preview' ? 'preview' : 'og';
 
   if (
@@ -517,7 +519,8 @@ export async function GET(request: NextRequest) {
       return new Response('Claim not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
     }
     // Fetch the exact same bounty/price/participant data as ordinary OG cards.
-    // Winner selection is based on indexed state, never on a query flag.
+    // The image variant is selected by metadata, but winner eligibility
+    // must always be verified against indexed state.
     const ogContext = await getBountyOgContext(net, bountyId);
     if (!ogContext || ogContext.bounty.ban.length) {
       return new Response('Bounty not found', { status: 404, headers: { 'Cache-Control': 'no-store' } });
@@ -529,11 +532,11 @@ export async function GET(request: NextRequest) {
         String(bountyData.amount) === '' || !Number.isFinite(bountyData.currencyRate)) {
       return new Response('Bounty preview data unavailable', { status: 503, headers: { 'Cache-Control': 'no-store' } });
     }
-    const winner = !bounty.inProgress && !bounty.isCanceled
-      ? (requestedClaim.isAccepted ? requestedClaim : await getConfirmedWinningClaim(chain.id, bountyId))
-      : null;
-    const claim = winner ?? requestedClaim;
-    const isWinner = winner !== null;
+    // Never substitute a different claim's artwork. A celebration image
+    // requires both the internal variant and a confirmed, accepted claim.
+    const claim = requestedClaim;
+    const isWinner = wantsWinnerCard && claim.isAccepted &&
+      !bounty.inProgress && !bounty.isCanceled;
     const contributorAddresses = isWinner ? bountyData.participants.slice(0, 4) : [];
     const contributorCount = isWinner ? bounty.participations.length : 0;
     const isPreview = imageFormat === 'preview';
