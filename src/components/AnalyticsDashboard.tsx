@@ -100,6 +100,8 @@ function MiniChart({ buckets, series, colors, cumulative, dailyAverage, onSelect
   // the SVG horizontally for longer date ranges.
   const chartRef = useRef<HTMLDivElement>(null);
   const [containerWidth, setContainerWidth] = useState(760);
+  const [hoveredBucket, setHoveredBucket] = useState<Bucket | null>(null);
+  const [focusedBucket, setFocusedBucket] = useState<Bucket | null>(null);
   useEffect(() => {
     const el = chartRef.current;
     if (!el) return;
@@ -134,6 +136,18 @@ function MiniChart({ buckets, series, colors, cumulative, dailyAverage, onSelect
   const labelFontSize = buckets.length <= 4 && step < 65 ? 10 : 11;
   const cumulativePath = values.map((n, i) => `${i ? 'L' : 'M'} ${xx(i)} ${yy(n)}`).join(' ');
   const averagePath = average.map((n, i) => `${i ? 'L' : 'M'} ${xx(i)} ${yy(n)}`).join(' ');
+  const selectedIndex = buckets.findIndex((bucket) =>
+    selected?.end === bucket.end && selected.start >= bucket.start
+  );
+  const hoveredIndex = hoveredBucket ? buckets.indexOf(hoveredBucket) : -1;
+  const focusedIndex = focusedBucket ? buckets.indexOf(focusedBucket) : -1;
+  const activeIndex = hoveredIndex >= 0 ? hoveredIndex : focusedIndex >= 0 ? focusedIndex : selectedIndex;
+  const activeLabel = activeIndex >= 0 ? formatMetric(values[activeIndex], metric) : '';
+  const valueFontSize = 12;
+  // Keep the centered label inside the SVG, including the first and last buckets.
+  const labelInset = Math.min(width / 2, activeLabel.length * valueFontSize * 0.32 + 4);
+  const activeLabelX = Math.max(labelInset, Math.min(width - labelInset, xx(activeIndex)));
+
   if (!buckets.length) return <div className='py-24 text-center text-white/70'>no indexed activity for this range</div>;
   return (
     <div ref={chartRef} className='w-full min-w-0 overflow-hidden pb-2' aria-label={`${metric === 'eth' ? 'ETH protocol volume' : 'Transaction activity'} chart; click a bar to see transactions in the selected period`}>
@@ -159,15 +173,39 @@ function MiniChart({ buckets, series, colors, cumulative, dailyAverage, onSelect
             {index % interval === 0 && <text x={x} y={height - 12} fontSize={labelFontSize} textAnchor='middle' fill='white' fillOpacity={0.72}>{bucket.label}</text>}
             {selected?.end === bucket.end && selected.start >= bucket.start && <rect x={x - step * 0.45} y={top} width={Math.max(0.5, step * 0.9)} height={plotHeight} stroke='white' strokeOpacity={0.55} fill='white' fillOpacity={0.04} />}
             <rect x={x - step / 2} y={top} width={step} height={plotHeight} fill='transparent'
-              role='button' tabIndex={0} aria-label={`${bucket.start} to ${bucket.end}: ${formatMetric(totals[index], metric)}. Show transactions in this period`}
-              className='cursor-pointer' onClick={() => onSelect(bucket)}
-              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(bucket); } }}>
-              <title>{`${bucket.start}${bucket.start !== bucket.end ? ` – ${bucket.end}` : ''}: ${formatMetric(totals[index], metric)}`}</title>
-            </rect>
+              role='button' tabIndex={0} aria-label={`${bucket.start} to ${bucket.end}: ${cumulative ? 'cumulative total ' : ''}${formatMetric(values[index], metric)}. Show transactions in this period`}
+              className='cursor-pointer'
+              onPointerEnter={(e) => { if (e.pointerType !== 'touch') setHoveredBucket(bucket); }}
+              onPointerLeave={() => setHoveredBucket(null)}
+              onPointerCancel={() => setHoveredBucket(null)}
+              onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) setFocusedBucket(bucket); }}
+              onBlur={() => setFocusedBucket(null)}
+              onClick={() => onSelect(bucket)}
+              onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(bucket); } }}
+            />
           </g>;
         })}
         {cumulative && <path d={cumulativePath} stroke='#f9fbff' fill='none' strokeWidth={2.5} strokeLinejoin='round' pointerEvents='none' />}
         {dailyAverage && <path d={averagePath} stroke='#fff4bd' fill='none' strokeWidth={2} strokeDasharray='6 4' pointerEvents='none' />}
+        {activeIndex >= 0 && (
+          <text
+            x={activeLabelX}
+            y={Math.max(valueFontSize + 2, yy(values[activeIndex]) - 9)}
+            textAnchor='middle'
+            fontSize={valueFontSize}
+            fontWeight={600}
+            fill='white'
+            stroke='#173e66'
+            strokeOpacity={0.65}
+            strokeWidth={2.5}
+            strokeLinejoin='round'
+            paintOrder='stroke'
+            pointerEvents='none'
+            aria-hidden='true'
+          >
+            {activeLabel}
+          </text>
+        )}
       </svg>
     </div>
   );
