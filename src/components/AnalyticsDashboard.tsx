@@ -9,6 +9,21 @@ type Range = '7d' | '30d' | '90d' | 'all' | 'custom';
 type Period = 'day' | 'week' | 'quarter' | 'cumulative';
 type Dimension = 'chain' | 'action';
 type Metric = 'transactions' | 'eth';
+type WalletScope = 'wallet' | 'bounties';
+type WalletFilter = { wallet: string; scope: WalletScope };
+const isWalletAddress = (value: string) => /^0x[0-9a-f]{40}$/i.test(value);
+const scopeLabel = (scope: WalletScope) => scope === 'wallet' ? 'activity by wallet' : 'activity on wallet’s bounties';
+const addWalletFilter = (params: URLSearchParams, filter: WalletFilter | null) => {
+  if (filter) { params.set('wallet', filter.wallet); params.set('scope', filter.scope); }
+  return params;
+};
+const filteredUrl = (params: URLSearchParams, filter: WalletFilter | null, detail = false) => {
+  addWalletFilter(params, filter);
+  if (filter && detail) params.set('detail', '1');
+  const path = filter ? '/api/analytics/wallet' : detail ? '/api/analytics/transactions' : '/api/analytics';
+  const query = params.toString();
+  return query ? `${path}?${query}` : path;
+};
 type SeriesKey = ChainKey | ActionGroup;
 type Bucket = { start: string; end: string; label: string; count: Record<SeriesKey, number> };
 type Detail = {
@@ -193,13 +208,7 @@ function MiniChart({ buckets, series, colors, cumulative, dailyAverage, onSelect
             y={Math.max(valueFontSize + 2, yy(values[activeIndex]) - 9)}
             textAnchor='middle'
             fontSize={valueFontSize}
-            fontWeight={600}
             fill='white'
-            stroke='#173e66'
-            strokeOpacity={0.65}
-            strokeWidth={2.5}
-            strokeLinejoin='round'
-            paintOrder='stroke'
             pointerEvents='none'
             aria-hidden='true'
           >
@@ -229,6 +238,17 @@ export default function AnalyticsDashboard() {
   const [detailError, setDetailError] = useState('');
   const [hasMore, setHasMore] = useState(false);
   const [detailOffset, setDetailOffset] = useState(0);
+  const [ready, setReady] = useState(false);
+  const [walletFilter, setWalletFilter] = useState<WalletFilter | null>(null);
+  const [filterOpen, setFilterOpen] = useState(false);
+  const [walletInput, setWalletInput] = useState('');
+  const [walletScope, setWalletScope] = useState<WalletScope>('wallet');
+  const [filterError, setFilterError] = useState('');
+  const [resolving, setResolving] = useState(false);
+  const [walletLabel, setWalletLabel] = useState('');
+  const resolveRequest = useRef<AbortController | null>(null);
+  const detailRequest = useRef<AbortController | null>(null);
+  const moreRequest = useRef<AbortController | null>(null);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -242,29 +262,104 @@ export default function AnalyticsDashboard() {
     if (m === 'eth') setMetric('eth');
     if (params.get('from')) setCustomFrom(params.get('from')!);
     if (params.get('to')) setCustomTo(params.get('to')!);
+    const wallet = params.get('wallet');
+    const scope = params.get('scope') === 'bounties' ? 'bounties' : 'wallet';
+    if (wallet && isWalletAddress(wallet)) {
+      setWalletFilter({ wallet: wallet.toLowerCase(), scope });
+      setWalletInput(wallet.toLowerCase());
+      setWalletScope(scope);
+    } else if (wallet) {
+      setWalletInput(wallet);
+      setWalletScope(scope);
+      setFilterOpen(true);
+      setFilterError('Enter a valid wallet address or resolve a name first.');
+    }
+    setReady(true);
+    return () => { resolveRequest.current?.abort(); moreRequest.current?.abort(); };
   }, []);
   useEffect(() => {
+    if (!ready) return;
     const params = new URLSearchParams();
     params.set('range', range);
     params.set('period', period);
     params.set('view', dimension);
     params.set('metric', metric);
     if (range === 'custom') { params.set('from', customFrom); params.set('to', customTo); }
+    addWalletFilter(params, walletFilter);
     window.history.replaceState(null, '', `/analytics?${params.toString()}`);
-  }, [range, period, dimension, metric, customFrom, customTo]);
+  }, [ready, range, period, dimension, metric, customFrom, customTo, walletFilter]);
 
   useEffect(() => {
+    if (!ready) return;
     const controller = new AbortController();
-    fetch('/api/analytics', { signal: controller.signal })
+    setLoading(true);
+    setError('');
+    setSummary(null);
+    fetch(filteredUrl(new URLSearchParams(), walletFilter), { signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error('Could not load indexed transactions');
         return response.json() as Promise<AnalyticsSummary>;
       })
-      .then((data) => { setSummary(data); setError(''); })
-      .catch((err: Error) => { if (err.name !== 'AbortError') setError(err.message); })
+      .then((data) => { if (!controller.signal.aborted) { setSummary(data); setError(''); } })
+      .catch((err: Error) => { if (!controller.signal.aborted && err.name !== 'AbortError') setError(err.message); })
       .finally(() => { if (!controller.signal.aborted) setLoading(false); });
     return () => controller.abort();
-  }, []);
+  }, [ready, walletFilter]);
+
+  const changeWalletFilter = (filter: WalletFilter | null) => {
+    detailRequest.current?.abort();
+    moreRequest.current?.abort();
+    setSelected(null);
+    setDetail([]);
+    setDetailTotal(0);
+    setHasMore(false);
+    setDetailLoading(false);
+    setSummary(null);
+    setLoading(true);
+    setError('');
+    setWalletFilter(filter);
+  };
+  const clearWalletFilter = () => {
+    resolveRequest.current?.abort();
+    setResolving(false);
+    setFilterError('');
+    setWalletInput('');
+    setWalletLabel('');
+    setFilterOpen(false);
+    if (walletFilter) changeWalletFilter(null);
+  };
+  const applyWalletFilter = async () => {
+    const input = walletInput.trim();
+    if (!input || resolving) return;
+    const controller = new AbortController();
+    resolveRequest.current?.abort();
+    resolveRequest.current = controller;
+    setResolving(true);
+    setFilterError('');
+    try {
+      let address = input;
+      if (!isWalletAddress(address)) {
+        const response = await fetch(`/api/analytics/wallet?name=${encodeURIComponent(input)}`, { signal: controller.signal });
+        const result = await response.json() as { address?: string; error?: string };
+        if (!response.ok || !result.address || !isWalletAddress(result.address)) {
+          throw new Error(result.error || 'Could not resolve that name. Try a 0x address.');
+        }
+        address = result.address;
+      }
+      if (controller.signal.aborted) return;
+      address = address.toLowerCase();
+      setWalletLabel(isWalletAddress(input) ? '' : input);
+      setWalletInput(input);
+      if (walletFilter?.wallet !== address || walletFilter?.scope !== walletScope) {
+        changeWalletFilter({ wallet: address, scope: walletScope });
+      }
+      setFilterOpen(false);
+    } catch (err) {
+      if (!controller.signal.aborted) setFilterError(err instanceof Error ? err.message : 'Could not resolve wallet');
+    } finally {
+      if (!controller.signal.aborted) setResolving(false);
+    }
+  };
 
   const days = useMemo(() => {
     if (!summary) return [];
@@ -291,46 +386,53 @@ export default function AnalyticsDashboard() {
   // Avoid loading all historical tx hashes just to draw a chart. Drilldowns are
   // fetched only when a user clicks a bar or date table row.
   useEffect(() => {
-    if (!selected) { setDetail([]); return; }
+    moreRequest.current?.abort();
+    if (!selected) { setDetail([]); setDetailLoading(false); setHasMore(false); return; }
     const controller = new AbortController();
+    detailRequest.current = controller;
     setDetailLoading(true);
     setDetail([]);
     setDetailTotal(0);
     setDetailOffset(0);
     setDetailError('');
+    setHasMore(false);
     const q = new URLSearchParams({ from: selected.start, to: selected.end, offset: '0' });
-    fetch(`/api/analytics/transactions?${q}`, { signal: controller.signal })
+    fetch(filteredUrl(q, walletFilter, true), { signal: controller.signal })
       .then(async (res) => {
         if (!res.ok) throw new Error('Could not load transaction details');
         return res.json() as Promise<DetailResponse>;
       })
-      .then((data) => { setDetail(data.items); setDetailTotal(data.total); setHasMore(data.hasMore); setDetailOffset(data.items.length); })
-      .catch((err: Error) => { if (err.name !== 'AbortError') setDetailError(err.message); })
+      .then((data) => { if (!controller.signal.aborted) { setDetail(data.items); setDetailTotal(data.total); setHasMore(data.hasMore); setDetailOffset(data.items.length); } })
+      .catch((err: Error) => { if (!controller.signal.aborted && err.name !== 'AbortError') setDetailError(err.message); })
       .finally(() => { if (!controller.signal.aborted) setDetailLoading(false); });
-    return () => controller.abort();
-  }, [selected]);
+    return () => { controller.abort(); moreRequest.current?.abort(); };
+  }, [selected, walletFilter]);
 
   const more = async () => {
     if (!selected || !hasMore || detailLoading) return;
+    const controller = new AbortController();
+    moreRequest.current?.abort();
+    moreRequest.current = controller;
     setDetailLoading(true);
     try {
       const q = new URLSearchParams({ from: selected.start, to: selected.end, offset: String(detailOffset) });
-      const response = await fetch(`/api/analytics/transactions?${q}`);
+      const response = await fetch(filteredUrl(q, walletFilter, true), { signal: controller.signal });
       if (!response.ok) throw new Error('Could not load more transactions');
       const data = (await response.json()) as DetailResponse;
+      if (controller.signal.aborted) return;
       setDetail((old) => [...old, ...data.items]);
       setDetailOffset((old) => old + data.items.length);
       setHasMore(data.hasMore);
-    } catch (err) { setDetailError(err instanceof Error ? err.message : 'Unable to load transactions'); }
-    finally { setDetailLoading(false); }
+    } catch (err) { if (!controller.signal.aborted) setDetailError(err instanceof Error ? err.message : 'Unable to load transactions'); }
+    finally { if (!controller.signal.aborted) setDetailLoading(false); }
   };
   const csv = () => {
     const header = ['date_utc', 'ethereum', 'arbitrum', 'base', 'total', ...ACTION_GROUPS].map((h) => metric === 'eth' && h !== 'date_utc' ? `${h}_eth` : h);
     const body = days.map((d) => metric === 'eth' ? [d.date, d.eth.ethereum, d.eth.arbitrum, d.eth.base, d.eth.total, ...ACTION_GROUPS.map((key) => d.eth.by[key])].join(',') :
       [d.date, d.ethereum, d.arbitrum, d.base, d.total, ...ACTION_GROUPS.map((key) => d.by[key])].join(','));
-    download(metric === 'eth' ? 'poidh-eth-volume.csv' : 'poidh-analytics.csv', [header.join(','), ...body].join('\r\n'), 'text/csv;charset=utf-8');
+    download(`poidh-${metric === 'eth' ? 'eth-volume' : 'analytics'}${walletFilter ? `-${walletFilter.scope}-${walletFilter.wallet}` : ''}.csv`, [header.join(','), ...body].join('\r\n'), 'text/csv;charset=utf-8');
   };
-  const exportJson = () => download('poidh-analytics.json', JSON.stringify({ source: summary?.source, metric, days }, null, 2), 'application/json');
+  const exportJson = () => download('poidh-analytics.json', JSON.stringify({ source: summary?.source, metric, walletFilter, days }, null, 2), 'application/json');
   const selectBucket = (bucket: Bucket) => {
     // If the range starts mid-week or mid-quarter, drill down only into dates actually in range.
     const first = days[0]?.date || bucket.start;
@@ -343,9 +445,43 @@ export default function AnalyticsDashboard() {
         <h1 className='text-4xl sm:text-5xl'>poidh analytics 📊</h1>
         <p className='text-sm sm:text-base text-white/75'>indexed v3 transactions across ethereum, arbitrum, and base</p>
       </header>
+      <section className={`${CARD} p-3 sm:p-4 space-y-3`} aria-label='Wallet filter'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          {walletFilter ? <div className='min-w-0 flex-1'>
+            <p className='text-xs text-white/65'>{scopeLabel(walletFilter.scope)}</p>
+            <p className='text-sm break-all' title={walletFilter.wallet}>{walletLabel ? `${walletLabel} · ` : ''}{walletFilter.wallet}</p>
+          </div> : <p className='text-sm text-white/75'>all wallets</p>}
+          <div className='flex items-center gap-2'>
+            {walletFilter && <button type='button' onClick={clearWalletFilter} className={`${BUTTON} border-white/30 hover:bg-white/15`} aria-label='Clear wallet filter'>✕</button>}
+            <button type='button' aria-expanded={filterOpen} aria-controls='analytics-wallet-filter' onClick={() => { setFilterOpen(!filterOpen); setFilterError(''); }} className={`${BUTTON} inline-flex items-center gap-2 ${walletFilter ? 'bg-white text-[#173e66] border-white' : 'border-white/30 hover:bg-white/15'}`}>
+              <svg width='15' height='15' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round' aria-hidden='true'><path d='M4 5h16l-6 7v6l-4 2v-8z'/></svg>
+              filter{walletFilter ? ' (1)' : ''}
+            </button>
+          </div>
+        </div>
+        {filterOpen && <form id='analytics-wallet-filter' className='space-y-3 border-t border-white/15 pt-3' onSubmit={(e) => { e.preventDefault(); void applyWalletFilter(); }}>
+          <label className='block text-sm space-y-1'>
+            <span>wallet address or name</span>
+            <input value={walletInput} onChange={(e) => { setWalletInput(e.target.value); setFilterError(''); }} disabled={resolving} maxLength={255} autoComplete='off' autoCapitalize='none' spellCheck={false} placeholder='0x address, .wei, .eth, .gwei…' className='block w-full rounded-xl border border-white/30 bg-black/15 px-3 py-2 text-sm placeholder:text-white/50 focus:outline-none focus:ring-2 focus:ring-white/50'/>
+          </label>
+          <fieldset className='space-y-2 text-sm' disabled={resolving}>
+            <legend className='text-xs text-white/65 mb-2'>show</legend>
+            {(['wallet', 'bounties'] as const).map((scope) => <label key={scope} className={`flex items-start gap-2 rounded-xl border p-3 cursor-pointer ${walletScope === scope ? 'border-white/60 bg-white/10' : 'border-white/20'}`}>
+              <input type='radio' name='analytics-wallet-scope' className='mt-1 accent-white' checked={walletScope === scope} onChange={() => setWalletScope(scope)}/>
+              <span><span className='block'>{scopeLabel(scope)}</span><span className='block text-xs text-white/65 mt-1'>{scope === 'wallet' ? 'indexed transactions attributed to this address' : 'all activity on bounties created by this address'}</span></span>
+            </label>)}
+          </fieldset>
+          <p className='text-xs text-white/65'>Names use cached poidh profiles and may be outdated. Check the resolved wallet address. No wallet connection required.</p>
+          {filterError && <p role='alert' className='text-xs text-red-200'>{filterError}</p>}
+          <div className='flex justify-end gap-2'>
+            <button type='button' onClick={clearWalletFilter} className={`${BUTTON} border-white/30 hover:bg-white/15`}>clear</button>
+            <button type='submit' disabled={!walletInput.trim() || resolving} className={`${BUTTON} bg-white text-[#173e66] border-white disabled:opacity-50`}>{resolving ? 'resolving…' : 'apply filter'}</button>
+          </div>
+        </form>}
+      </section>
       {error && <div role='alert' className={`${CARD} p-6 text-center`}>{error} — <button onClick={() => window.location.reload()} className='underline'>try again</button></div>}
       {loading && <div className={`${CARD} p-12 text-center animate-pulse`}>loading indexer activity…</div>}
-      {summary && <>
+      {summary && !loading && <>
         <section className='grid grid-cols-2 lg:grid-cols-4 gap-3' aria-label='Summary statistics'>
           {[
             [metric === 'eth' ? 'ETH volume' : 'transactions', formatMetric(total, metric)],
@@ -398,16 +534,17 @@ export default function AnalyticsDashboard() {
                 </button>;
             })}
           </div>
+          {walletFilter && metric === 'eth' && <p className='text-xs text-white/65'>ETH volume is gross protocol activity matching this filter, not wallet earnings or net cash flow.</p>}
           <MiniChart buckets={buckets} series={series} colors={palette} metric={metric} cumulative={period === 'cumulative'} dailyAverage={period === 'day'} onSelect={selectBucket} selected={selected}/>
           <div className='flex flex-wrap justify-between gap-2 text-xs text-white/65'>
             <span>{period === 'day' && <span className='text-[#fff4bd]'>- - 7-day moving average · </span>}click a bar, point, or table row for transactions in that period</span>
-            <span>UTC dates · updated hourly</span>
+            <span>{walletFilter ? 'UTC dates · 5-min cache' : 'UTC dates · updated hourly'}</span>
           </div>
         </section>
         {selected && <section className={`${CARD} p-4 sm:p-6 space-y-4`} aria-label='Selected transactions'>
           <div className='flex items-center justify-between gap-2'>
             <div><h2 className='text-lg font-semibold'>transactions · {selected.start}{selected.end !== selected.start ? ` – ${selected.end}` : ''}</h2>
-              <p className='text-xs text-white/65'>{formatNumber(detailTotal)} transactions on the selected date(s), across all chains and actions</p></div>
+              <p className='text-xs text-white/65'>{formatNumber(detailTotal)} transactions on the selected date(s), {walletFilter ? 'matching wallet filter, across all chains and actions' : 'across all chains and actions'}</p></div>
             <button aria-label='Close transaction details' onClick={() => setSelected(null)} className={`${BUTTON} border-white/25`}>✕</button>
           </div>
           {detailError && <p role='alert' className='text-red-200'>{detailError}</p>}
@@ -463,7 +600,7 @@ export default function AnalyticsDashboard() {
             Events within a single transaction count once. Smart-wallet transactions are included; transfers or withdrawals not indexed against a bounty are not included.
             ETH volume measures gross protocol activity, including initial bounty funding, subsequent contributions and completed bounty settlements before fees.
             Initial deposits are reconstructed from indexed bounty balances and funding/withdrawal events. Refunds do not count as additional volume.
-            The first indexed event determines the transaction count action category. Summary refreshes hourly, and recent activity may lag chain state.
+            {walletFilter ? 'The first matching indexed event determines the transaction count action category. Wallet activity uses the indexed event address, not necessarily the transaction sender. Recent activity may lag chain state.' : 'The first indexed event determines the transaction count action category. Summary refreshes hourly, and recent activity may lag chain state.'}
             Last generated: {new Date(summary.generatedAt).toLocaleString()}.
           </p>
           <p>
