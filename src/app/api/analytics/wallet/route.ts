@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '../../../../../generated/prisma/client';
 import prisma from 'prisma/prisma';
 import {
   actionGroup, aggregateGroupedAnalytics, ANALYTICS_START_TIMESTAMP, chainFor,
