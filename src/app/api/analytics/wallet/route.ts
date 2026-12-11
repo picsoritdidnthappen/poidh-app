@@ -10,6 +10,17 @@ export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
 const PAGE_SIZE = 100;
 const addressPattern = /^0x[0-9a-f]{40}$/i;
+const MAX_PATTERN_LENGTH = 4096;
+const MAX_TERMS = 20;
+const MAX_MATCHED_WALLETS = 10000;
+const suffixes = ['.wei', '.gwei', '.eth', '.degen'] as const;
+type Suffix = (typeof suffixes)[number];
+const suffixField = { '.wei': 'wei', '.gwei': 'gwei', '.eth': 'ens', '.degen': 'degenName' } as const;
+const nameFields = ['wei', 'gwei', 'ens', 'degenName'] as const;
+class FilterError extends Error {
+  constructor(message: string, readonly status = 400) { super(message); }
+}
+
 type Scope = 'wallet' | 'bounties';
 type TransactionRow = {
   tx: string; chainId: number; bountyId: number; action: string;
@@ -24,11 +35,19 @@ const invalid = (error: string, status = 400) => NextResponse.json({ error }, { 
 const v3 = Prisma.sql`(t.chain_id = 1 OR
   (t.chain_id = 42161 AND t.bounty_id >= 180) OR
   (t.chain_id = 8453 AND t.bounty_id >= 986))`;
-const matchingEvent = (wallet: string, scope: Scope) => scope === 'wallet'
-  ? Prisma.sql`LOWER(t.address) = ${wallet}`
-  : Prisma.sql`EXISTS (SELECT 1 FROM "Bounties" owner_bounty
-      WHERE owner_bounty.id = t.bounty_id AND owner_bounty.chain_id = t.chain_id
-        AND LOWER(owner_bounty.issuer) = ${wallet})`;
+// Bind a single JSON value, regardless of the number of matched wallets.
+// IN is a membership test, so overlapping terms cannot duplicate event rows.
+const matchingEvent = (wallets: string[], scope: Scope) => {
+  if (!wallets.length) return Prisma.sql`FALSE`;
+  const match = (column: Prisma.Sql) => wallets.length === 1
+    ? Prisma.sql`LOWER(${column}) = ${wallets[0]}`
+    : Prisma.sql`LOWER(${column}) IN (SELECT jsonb_array_elements_text(${JSON.stringify(wallets)}::jsonb))`;
+  return scope === 'wallet'
+    ? match(Prisma.sql`t.address`)
+    : Prisma.sql`EXISTS (SELECT 1 FROM "Bounties" owner_bounty
+        WHERE owner_bounty.id = t.bounty_id AND owner_bounty.chain_id = t.chain_id
+          AND ${match(Prisma.sql`owner_bounty.issuer`)})`;
+};
 
 function validDay(input: string | null): input is string {
   if (!input || !/^\d{4}-\d{2}-\d{2}$/.test(input)) return false;
@@ -36,26 +55,93 @@ function validDay(input: string | null): input is string {
   return Number.isFinite(time) && new Date(time).toISOString().slice(0, 10) === input;
 }
 
-// Use poidh's already cached reverse-name records, not live RPC calls.
-// These are historical profile associations, NOT proof of current name ownership.
-async function resolveCachedName(input: string) {
-  const name = input.trim();
-  if (!name || name.length > 255) return invalid('Enter a valid name or wallet address.');
-  if (addressPattern.test(name)) return NextResponse.json({ address: name.toLowerCase() }, { headers: noStore });
-  const match = { equals: name, mode: 'insensitive' as const };
-  const users = await prisma.usersExtra.findMany({
-    where: { OR: [{ wei: match }, { gwei: match }, { ens: match }, { degenName: match }] },
-    select: { address: true },
-    take: 2,
-  });
-  if (users.length !== 1 || !addressPattern.test(users[0].address)) {
-    return invalid(users.length > 1 ? 'Multiple cached wallets match this name. Enter a 0x address.' : 'Name not found in cached poidh profiles. Enter a 0x address.', users.length > 1 ? 409 : 404);
+// Only allow explicit addresses, exact cached names and supported suffixes.
+// No user-supplied regular expressions or arbitrary SQL LIKE patterns.
+function parsePattern(input: string) {
+  if (!input.trim() || input.length > MAX_PATTERN_LENGTH) {
+    throw new FilterError('Enter a wallet address, cached name or supported suffix (max 4096 characters).');
   }
-  return NextResponse.json({ address: users[0].address.toLowerCase(), source: 'cached poidh profile' }, { headers: noStore });
+  const parts = input.split('|');
+  if (parts.length > MAX_TERMS) throw new FilterError(`Use at most ${MAX_TERMS} terms separated by |.`);
+  const terms = new Set<string>();
+  for (const raw of parts) {
+    const term = raw.trim().toLowerCase();
+    if (!term || term.length > 255) throw new FilterError('Each filter term must contain 1–255 characters.');
+    if (addressPattern.test(term)) { terms.add(term); continue; }
+    const suffix = term.startsWith('*') ? term.slice(1) : term;
+    if (suffixes.includes(suffix as Suffix)) { terms.add(`*${suffix}`); continue; }
+    if (term.startsWith('0x') || term.startsWith('.') || /[\s*?+^$(){}\[\]\\%]/u.test(term)) {
+      throw new FilterError(`Unsupported filter term: ${term}. Use exact names, 0x addresses, or *.wei / *.gwei / *.eth / *.degen.`);
+    }
+    terms.add(term);
+  }
+  return [...terms].sort();
 }
 
-async function summary(wallet: string, scope: Scope) {
-  const filter = matchingEvent(wallet, scope);
+// Exact names are pinned to a resolved address. Suffixes stay symbolic in URLs,
+// and are evaluated against the cached profiles whenever the API runs.
+async function resolvePattern(input: string) {
+  const terms = parsePattern(input);
+  const addresses = new Set(terms.filter((term) => addressPattern.test(term)));
+  const canonical = new Set(addresses);
+  const wildcards = terms.filter((term) => term.startsWith('*'));
+  const names = terms.filter((term) => !addressPattern.test(term) && !term.startsWith('*'));
+  const select = { address: true, wei: true, gwei: true, ens: true, degenName: true } as const;
+
+  if (names.length) {
+    const match = { in: names, mode: 'insensitive' as const };
+    const users = await prisma.usersExtra.findMany({
+      where: { OR: [{ wei: match }, { gwei: match }, { ens: match }, { degenName: match }] },
+      select,
+      take: MAX_MATCHED_WALLETS + 1,
+    });
+    if (users.length > MAX_MATCHED_WALLETS) throw new FilterError('Name lookup returned too many profiles. Use 0x addresses.');
+    // Verify exact strings even if the database uses case-insensitive LIKE semantics.
+    const matches = new Map(names.map((name) => [name, new Set<string>()]));
+    for (const user of users) {
+      if (!addressPattern.test(user.address)) continue;
+      for (const field of nameFields) {
+        const name = user[field]?.toLowerCase();
+        if (name) matches.get(name)?.add(user.address.toLowerCase());
+      }
+    }
+    for (const name of names) {
+      const found = [...(matches.get(name) ?? [])];
+      if (found.length !== 1) throw new FilterError(found.length > 1
+        ? `Multiple cached wallets match ${name}. Enter a 0x address instead.`
+        : `Name not found in cached poidh profiles: ${name}. Enter a 0x address instead.`, found.length > 1 ? 409 : 404);
+      addresses.add(found[0]); canonical.add(found[0]);
+    }
+  }
+
+  if (wildcards.length) {
+    const filters = wildcards.map((term) => {
+      const suffix = term.slice(1) as Suffix;
+      const match = { endsWith: suffix, mode: 'insensitive' as const };
+      // Keep the field choice explicit; no dynamically interpolated SQL identifiers.
+      switch (suffixField[suffix]) {
+        case 'wei': return { wei: match };
+        case 'gwei': return { gwei: match };
+        case 'ens': return { ens: match };
+        case 'degenName': return { degenName: match };
+      }
+    });
+    const users = await prisma.usersExtra.findMany({
+      where: { OR: filters }, select: { address: true }, take: MAX_MATCHED_WALLETS + 1,
+    });
+    if (users.length > MAX_MATCHED_WALLETS) throw new FilterError('Suffix matches too many cached profiles (limit 10,000). Use a narrower list of wallets.');
+    for (const user of users) if (addressPattern.test(user.address)) addresses.add(user.address.toLowerCase());
+    for (const term of wildcards) canonical.add(term);
+  }
+  if (addresses.size > MAX_MATCHED_WALLETS) throw new FilterError('Filter matches too many wallets (limit 10,000). Use a narrower list.');
+  return { pattern: [...canonical].sort().join('|'), wallets: [...addresses].sort() };
+}
+
+type ResolvedFilter = Awaited<ReturnType<typeof resolvePattern>>;
+async function summary(resolved: ResolvedFilter, scope: Scope) {
+  const { pattern: wallet, wallets } = resolved;
+  if (!wallets.length) return NextResponse.json({ ...aggregateGroupedAnalytics([], new Date(), []), walletFilter: { wallet, scope, matchedWallets: 0 } }, { headers: cache });
+  const filter = matchingEvent(wallets, scope);
   // One indexed transaction per chain/hash. Classify by first matching event.
   const rows = await prisma.$queryRaw<GroupedTransactionCount[]>`
     WITH first_event AS (
@@ -119,10 +205,10 @@ async function summary(wallet: string, scope: Scope) {
     SELECT date, chain_id AS "chainId", action, SUM(eth_amount)::text AS eth
     FROM volume_events GROUP BY date, chain_id, action ORDER BY date ASC
   `;
-  return NextResponse.json({ ...aggregateGroupedAnalytics(rows, new Date(), volumeRows), walletFilter: { wallet, scope } }, { headers: cache });
+  return NextResponse.json({ ...aggregateGroupedAnalytics(rows, new Date(), volumeRows), walletFilter: { wallet, scope, matchedWallets: wallets.length } }, { headers: cache });
 }
 
-async function transactions(params: URLSearchParams, wallet: string, scope: Scope) {
+async function transactions(params: URLSearchParams, resolved: ResolvedFilter, scope: Scope) {
   const from = params.get('from');
   const to = params.get('to') || from;
   const offset = Number(params.get('offset') || '0');
@@ -132,7 +218,8 @@ async function transactions(params: URLSearchParams, wallet: string, scope: Scop
       !Number.isSafeInteger(offset) || offset < 0 || offset > 100000) return invalid('Invalid transaction date range or offset.');
   const start = Math.floor(Date.parse(`${from}T00:00:00Z`) / 1000);
   const end = Math.floor(Date.parse(`${to}T00:00:00Z`) / 1000) + 86400;
-  const filter = matchingEvent(wallet, scope);
+  if (!resolved.wallets.length) return NextResponse.json({ items: [], total: 0, hasMore: false }, { headers: cache });
+  const filter = matchingEvent(resolved.wallets, scope);
   const rows = await prisma.$queryRaw<TransactionRow[]>`
     WITH first_event AS (
       SELECT DISTINCT ON (t.chain_id, LOWER(t.tx))
@@ -165,11 +252,18 @@ export async function GET(request: NextRequest) {
   const wallet = params.get('wallet');
   const scope = params.get('scope');
   try {
-    if (name !== null && wallet === null && scope === null && !params.has('detail')) return await resolveCachedName(name);
-    if (!wallet || !addressPattern.test(wallet) || (scope !== 'wallet' && scope !== 'bounties') || name !== null) return invalid('Invalid wallet or scope.');
+    if (name !== null && wallet === null && scope === null && !params.has('detail')) {
+      const resolved = await resolvePattern(name);
+      return NextResponse.json({ pattern: resolved.pattern, matchedWallets: resolved.wallets.length,
+        ...(addressPattern.test(resolved.pattern) ? { address: resolved.pattern } : {}),
+        source: 'cached poidh profiles and explicit addresses' }, { headers: noStore });
+    }
+    if (!wallet || (scope !== 'wallet' && scope !== 'bounties') || name !== null) return invalid('Invalid wallet or scope.');
     if (params.has('detail') && params.get('detail') !== '1') return invalid('Invalid detail parameter.');
-    return params.get('detail') === '1' ? await transactions(params, wallet.toLowerCase(), scope) : await summary(wallet.toLowerCase(), scope);
+    const resolved = await resolvePattern(wallet);
+    return params.get('detail') === '1' ? await transactions(params, resolved, scope) : await summary(resolved, scope);
   } catch (error) {
+    if (error instanceof FilterError) return invalid(error.message, error.status);
     console.error('poidh wallet analytics error', error);
     return invalid('Unable to load wallet analytics right now.', 503);
   }
