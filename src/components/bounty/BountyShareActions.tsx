@@ -119,7 +119,7 @@ export default function BountyShareActions(props: Props) {
   }
 
   return (
-    <div className='my-8 max-w-3xl'>
+    <div className='mt-5 mb-8 max-w-3xl'>
       <div className={`grid gap-3 ${props.allowAI ? 'grid-cols-2' : 'grid-cols-1'}`}>
         <button type='button' onClick={props.onShare} className={actionClass}>
           <ShareIcon />
@@ -132,7 +132,7 @@ export default function BountyShareActions(props: Props) {
           </button>
         )}
       </div>
-      <div className='mt-4 flex justify-center'>
+      <div className='mt-5 flex justify-start'>
         <button type='button' onClick={props.onHowItWorks} className='flex items-center gap-1 text-sm text-white/90 underline hover:no-underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-white'>
           how it works <QuestionIcon size={18} />
         </button>
