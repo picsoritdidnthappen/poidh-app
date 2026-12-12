@@ -24,7 +24,7 @@ import { setLoadingAtom } from '@/store/loading';
 import MarkdownContent from '@/components/global/MarkdownContent';
 import SocialMediaLinks from '@/components/global/SocialMediaLinks';
 import ShareBountyModal from '@/components/bounty/ShareBountyModal';
-import { ArrowIcon, QuestionIcon } from '@/components/global/Icons';
+import BountyShareActions from '@/components/bounty/BountyShareActions';
 import Link from 'next/link';
 import HowItWorksModal from '@/components/bounty/HowItWorksModal';
 import DynamicChainIcon from '@/components/global/DynamicChainIcon';
@@ -743,32 +743,35 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
         />
       )}
 
-      <div className='flex flex-wrap items-center gap-4 my-8'>
-        <div className='flex items-center gap-4'>
-          {canClaimRefund && (
-            <ClaimRefund
-              id={bounty.data.id}
-              onChainId={bounty.data.onChainId}
-            />
-          )}
-
-          <button
-            type='button'
-            onClick={() => onShareModalStateChange?.(true)}
-            className='flex items-center gap-1 underline hover:no-underline w-fit'
-          >
-            share bounty <ArrowIcon size={16} />
-          </button>
-
-          <button
-            type='button'
-            onClick={() => onHowItWorksModalStateChange?.(true)}
-            className='flex items-center gap-1 underline hover:no-underline w-fit'
-          >
-            how it works <QuestionIcon size={22} />
-          </button>
+      {canClaimRefund && (
+        <div className='mt-8'>
+          <ClaimRefund
+            id={bounty.data.id}
+            onChainId={bounty.data.onChainId}
+          />
         </div>
-      </div>
+      )}
+      
+      <BountyShareActions
+        bountyId={bountyId}
+        netname={chain.slug}
+        title={bounty.data.title}
+        description={displayDescription}
+        reward={`${rawAmount} ${chain.currency.toUpperCase()}`}
+        status={
+          bounty.data.isCanceled
+            ? 'canceled'
+            : !bounty.data.inProgress
+              ? 'completed'
+              : bounty.data.isVoting
+                ? 'voting'
+                : 'active'
+        }
+        isMultiplayer={bounty.data.isMultiplayer}
+        allowAI={bounty.data.ban.length === 0}
+        onShare={() => onShareModalStateChange?.(true)}
+        onHowItWorks={() => onHowItWorksModalStateChange?.(true)}
+      />
 
       {isShareModalOpen && (
         <ShareBountyModal
