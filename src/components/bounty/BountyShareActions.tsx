@@ -59,7 +59,7 @@ export function buildBountyAIPrompt(context: BountyContext, mode: Mode, origin: 
 
 function ShareIcon() {
   return (
-    <svg aria-hidden='true' width='23' height='23' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.7' strokeLinecap='round' strokeLinejoin='round' className='shrink-0'>
+    <svg aria-hidden='true' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.7' strokeLinecap='round' strokeLinejoin='round' className='shrink-0 text-poidhRed'>
       <circle cx='18' cy='5' r='3' />
       <circle cx='6' cy='12' r='3' />
       <circle cx='18' cy='19' r='3' />
@@ -68,15 +68,15 @@ function ShareIcon() {
   );
 }
 
-function SparklesIcon() {
+function SparklesIcon({ size = 23 }: { size?: number } = {}) {
   return (
-    <svg aria-hidden='true' width='23' height='23' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.7' strokeLinecap='round' strokeLinejoin='round' className='shrink-0 text-poidhRed'>
+    <svg aria-hidden='true' width={size} height={size} viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.7' strokeLinecap='round' strokeLinejoin='round' className='shrink-0 text-poidhRed'>
       <path d='m12 3 2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5L12 3ZM5 2v4M3 4h4M20 18v4m-2-2h4' />
     </svg>
   );
 }
 
-const actionClass = 'flex min-w-0 flex-col items-center justify-center gap-2 rounded-xl border border-white/40 bg-white/10 px-2 py-3 text-sm leading-tight text-white transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:flex-row sm:gap-3 sm:px-4 sm:text-base';
+const actionClass = 'flex min-h-[44px] min-w-0 flex-row items-center justify-center gap-1.5 rounded-xl border border-white/40 bg-white/10 px-2 py-2 text-sm leading-tight text-white transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:gap-3 sm:px-4 sm:text-base';
 
 export default function BountyShareActions(props: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
@@ -127,7 +127,7 @@ export default function BountyShareActions(props: Props) {
         </button>
         {props.allowAI && (
           <button ref={triggerRef} type='button' onClick={openAI} className={actionClass} aria-haspopup='dialog'>
-            <SparklesIcon />
+            <SparklesIcon size={20} />
             <span>share with AI</span>
           </button>
         )}
