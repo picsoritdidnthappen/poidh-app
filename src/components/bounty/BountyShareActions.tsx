@@ -76,7 +76,7 @@ function SparklesIcon({ size = 23 }: { size?: number } = {}) {
   );
 }
 
-const actionClass = 'flex min-h-[44px] min-w-0 flex-row items-center justify-center gap-1.5 rounded-xl border border-white/40 bg-white/10 px-2 py-2 text-sm leading-tight text-white transition-colors hover:bg-white/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:gap-3 sm:px-4 sm:text-base';
+const actionClass = 'flex min-h-[46px] min-w-0 flex-row items-center justify-center gap-1.5 rounded-lg border border-white/20 bg-[#D1ECFF]/10 backdrop-blur-sm px-2 py-3 text-sm leading-5 text-white transition-all hover:bg-[#D1ECFF]/20 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white sm:gap-3 sm:px-4 sm:text-base sm:leading-6 md:min-h-[50px]';
 
 export default function BountyShareActions(props: Props) {
   const dialogRef = useRef<HTMLDialogElement>(null);
