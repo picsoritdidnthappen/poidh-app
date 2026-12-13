@@ -1229,3 +1229,8 @@ html.christmas
     transition: none;
   }
 }
+
+/* Physics canvas replaces the animated foreground snow plane. */
+html.christmas.holiday-physics body::after {
+  display: none;
+}

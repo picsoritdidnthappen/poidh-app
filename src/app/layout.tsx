@@ -1,3 +1,4 @@
+import Script from 'next/script';
 import '@/styles/globals.css';
 import 'react-toastify/dist/ReactToastify.css';
 import { cookies, headers } from 'next/headers';
@@ -144,6 +145,7 @@ export default function RootLayout({
         <Analytics />
         <ExternalLinkGate />
         <KonamiCamera />
+        <Script src='/christmas/snow-physics.js' strategy='afterInteractive' />
       </body>
     </html>
   );
