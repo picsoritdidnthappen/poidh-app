@@ -21,6 +21,11 @@
   border-color: rgba(68, 224, 147, 0.65);
 }
 
+:global(html.xmas) .paper {
+  background: linear-gradient(145deg, #14523a, #071c11) !important;
+  border-color: rgba(53, 178, 107, 0.65);
+}
+
 .inner {
   display: flex;
   flex-direction: column;
@@ -122,6 +127,11 @@
 :global(html.cyber) .primary, :global(html.cyber) .primaryLink {
   background: #36d57c;
   color: #061f18;
+}
+
+:global(html.xmas) .primary, :global(html.xmas) .primaryLink {
+  background: #e0473f;
+  color: #fff;
 }
 
 .disclosure {

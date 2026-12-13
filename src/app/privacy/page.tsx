@@ -175,7 +175,7 @@ export default function Privacy() {
                 </li>
                 <li>
                   <strong>theme</strong> — remembers your selected light, dark,
-                  or cyber theme.
+                  cyber, or xmas theme.
                 </li>
                 <li>
                   <strong>poidh_anychain_enabled</strong> — remembers whether
