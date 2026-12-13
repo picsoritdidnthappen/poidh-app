@@ -359,18 +359,23 @@ function RichCard({ album, isOg, stats, mosaic }: { album: string; isOg: boolean
   const chars = Array.from(album);
   const name = chars.length > maxNameChars ? chars.slice(0, maxNameChars - 1).join('') + '…' : album;
   const rewardLabel = paid.endsWith(' eth') ? 'eth rewards paid' : 'total rewards paid';
+  // Anchor the text groups to the first two thirds of the card. With a
+  // three-row mosaic these are the exact row boundaries; smaller mosaics
+  // retain the same left-side composition.
+  const firstRowEnd = Math.floor(height / 3);
+  const secondRowEnd = Math.floor(height * 2 / 3);
   return (
     <div style={{ height: '100%', width: '100%', display: 'flex', alignItems: 'stretch', background: BRAND_BG, color: '#ffffff', fontFamily: 'GeistMono' }}>
-      <div style={{ display: 'flex', width: leftWidth, height, flexShrink: 0, flexDirection: 'column', justifyContent: 'space-between', alignItems: 'flex-start', padding: `${isOg ? 112 : 72}px ${paddingRight}px ${isOg ? 42 : 24}px ${paddingLeft}px` }}>
-        <div style={{ display: 'flex', flexDirection: 'column', width: contentWidth, alignItems: 'flex-start' }}>
+      <div style={{ display: 'flex', position: 'relative', width: leftWidth, height, flexShrink: 0, flexDirection: 'column' }}>
+        <div style={{ display: 'flex', position: 'absolute', top: 0, left: paddingLeft, width: contentWidth, height: firstRowEnd, flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'flex-start' }}>
           <div style={{ display: 'flex', maxWidth: '100%', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', fontSize: Math.max(nameMin, fitFont(name, isOg ? 76 : 48)), lineHeight: 1.1, fontWeight: 700 }}>{name}</div>
-          <div style={{ display: 'flex', fontSize: fitFont('a poidh album', isOg ? 25 : 17), color: '#eaf4ff', marginTop: isOg ? 10 : 6, whiteSpace: 'nowrap' }}>a poidh album</div>
+          <div style={{ display: 'flex', fontSize: fitFont('a poidh album', isOg ? 25 : 17), lineHeight: 1.1, color: '#eaf4ff', marginTop: isOg ? 10 : 6, whiteSpace: 'nowrap' }}>a poidh album</div>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', width: contentWidth, alignItems: 'flex-start', marginTop: isOg ? 44 : 24 }}>
-          <div style={{ display: 'flex', fontSize: fitFont(rewardLabel, isOg ? 25 : 16), color: '#eaf4ff', whiteSpace: 'nowrap' }}>{rewardLabel}</div>
-          <div style={{ display: 'flex', fontSize: fitFont(paid, isOg ? 64 : 36), lineHeight: 1.1, marginTop: isOg ? 10 : 6, whiteSpace: 'nowrap' }}>{paid}</div>
+        <div style={{ display: 'flex', position: 'absolute', top: firstRowEnd, left: paddingLeft, width: contentWidth, height: secondRowEnd - firstRowEnd, flexDirection: 'column', justifyContent: 'flex-end', alignItems: 'flex-start' }}>
+          <div style={{ display: 'flex', fontSize: fitFont(paid, isOg ? 64 : 36), lineHeight: 1.1, whiteSpace: 'nowrap' }}>{paid}</div>
+          <div style={{ display: 'flex', fontSize: fitFont(rewardLabel, isOg ? 25 : 16), lineHeight: 1.1, color: '#eaf4ff', marginTop: isOg ? 10 : 6, whiteSpace: 'nowrap' }}>{rewardLabel}</div>
         </div>
-        <div style={{ display: 'flex', flexShrink: 0, justifyContent: 'flex-start', alignItems: 'center' }}><img src={LOGO} width={isOg ? 186 : 116} alt='POIDH Logo' /></div>
+        <div style={{ display: 'flex', position: 'absolute', left: paddingLeft, bottom: isOg ? 42 : 24, flexShrink: 0, justifyContent: 'flex-start', alignItems: 'center' }}><img src={LOGO} width={isOg ? 186 : 116} alt='POIDH Logo' /></div>
       </div>
       <img src={mosaic} alt='' width={mosaicWidth} height={height} style={{ flexShrink: 0 }} />
     </div>
