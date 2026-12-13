@@ -13,6 +13,33 @@
     ledges = [],
     pointer = null,
     active = false;
+  let tilt = 0,
+    gravity = 0;
+  function orientation(e) {
+    if (e.gamma == null || e.beta == null) return;
+    const angle =
+      ((screen.orientation?.angle || window.orientation || 0) * Math.PI) / 180;
+    tilt = Math.max(
+      -1,
+      Math.min(1, (e.gamma * Math.cos(angle) + e.beta * Math.sin(angle)) / 35)
+    );
+  }
+  let sensorStarted = false;
+  function enableTilt() {
+    if (sensorStarted || !active || !window.DeviceOrientationEvent) return;
+    sensorStarted = true;
+    const listen = () =>
+      window.addEventListener('deviceorientation', orientation, {
+        passive: true,
+      });
+    if (typeof DeviceOrientationEvent.requestPermission === 'function') {
+      DeviceOrientationEvent.requestPermission()
+        .then((p) => {
+          if (p === 'granted') listen();
+        })
+        .catch(() => {});
+    } else listen();
+  }
   const selector = '.borderBox,.feed-comment-body,.panel';
   const rand = (a, b) => a + Math.random() * (b - a);
   function spawn(x = rand(0, w), y = -12, fall = false) {
@@ -76,6 +103,7 @@
     ledges.sort((a, b) => a.y - b.y);
   }
   function brush(e) {
+    enableTilt();
     pointer = { x: e.clientX, y: e.clientY, t: performance.now() };
   }
   function shake(l, i, amount) {
@@ -89,6 +117,7 @@
     if (!active) return;
     const dt = Math.min(0.04, (now - last) / 1000 || 0.016);
     last = now;
+    gravity += (tilt - gravity) * Math.min(1, dt * 5);
     ctx.clearRect(0, 0, w, h);
     if (now - scan > 32) {
       measure();
@@ -102,6 +131,31 @@
       else spawn();
     }
     for (const l of ledges) {
+      if (Math.abs(gravity) > 0.12) {
+        const direction = gravity > 0 ? 1 : -1;
+        const n = l.snow.length;
+        for (let k = 0; k < n; k++) {
+          const i = direction > 0 ? n - 1 - k : k;
+          const j = i + direction;
+          const amount = Math.min(
+            l.snow[i],
+            Math.abs(gravity) * dt * 9 * l.snow[i]
+          );
+          if (j >= 0 && j < n) {
+            l.snow[i] -= amount;
+            l.snow[j] += amount;
+          } else if (amount > 0.01) {
+            l.snow[i] -= amount;
+            l.spill = (l.spill || 0) + amount;
+            if (l.spill > 1.2) {
+              l.spill -= 1.2;
+              spawn(direction > 0 ? l.x + l.width + 2 : l.x - 2, l.y - 2, true);
+              const f = flakes[flakes.length - 1];
+              if (f) f.vx = direction * rand(45, 85);
+            }
+          }
+        }
+      }
       for (let i = 0; i < l.snow.length; i++) {
         let depth = l.snow[i];
         if (
@@ -145,6 +199,7 @@
       const f = flakes[i],
         py = f.y;
       f.age += dt;
+      f.vx += (gravity * 100 - f.vx * 0.7) * dt;
       f.vy = Math.min(f.fall ? 150 : 85, f.vy + dt * (f.fall ? 65 : 3));
       f.x += (f.vx + Math.sin(f.age * 1.6 + f.phase) * 12) * dt;
       f.y += f.vy * dt;
@@ -198,6 +253,7 @@
   }
   function stop() {
     active = false;
+    tilt = gravity = 0;
     cancelAnimationFrame(raf);
     canvas?.remove();
     canvas = null;
