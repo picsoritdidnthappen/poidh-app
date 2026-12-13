@@ -1633,7 +1633,16 @@ function ChristmasGift() {
       onClick={() => playChristmasSound('santa')}
     >
       <Image
-        src='/christmas/gift.svg'
+        className='holiday-gift-closed'
+        src='/christmas/gift.webp'
+        alt=''
+        width={125}
+        height={125}
+        unoptimized
+      />
+      <Image
+        className='holiday-gift-open'
+        src='/christmas/gift-open.webp'
         alt=''
         width={125}
         height={125}

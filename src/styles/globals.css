@@ -1157,3 +1157,59 @@ html.christmas ::selection {
     transform: none;
   }
 }
+
+/* Original seasonal artwork, compressed for mobile and served locally. */
+html.christmas .poidh-season-logo::after {
+  background-image: url('/christmas/hat.webp');
+  width: 40px;
+  height: 30px;
+  top: -12px;
+  right: -4px;
+  filter: drop-shadow(0 2px 2px #0005);
+}
+html.christmas .christmas-gift {
+  position: relative;
+}
+html.christmas .christmas-gift .holiday-gift-open {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.2s ease, transform 0.24s ease;
+}
+html.christmas .christmas-gift .holiday-gift-closed {
+  transition: opacity 0.2s ease, transform 0.24s ease;
+}
+@media (hover: hover) {
+  html.christmas .button:hover .holiday-gift-open,
+  html.christmas .christmas-gift:hover .holiday-gift-open {
+    opacity: 1;
+  }
+  html.christmas .button:hover .holiday-gift-closed,
+  html.christmas .christmas-gift:hover .holiday-gift-closed {
+    opacity: 0;
+  }
+}
+html.christmas .christmas-gift:active .holiday-gift-open {
+  opacity: 1;
+}
+html.christmas .christmas-gift:active .holiday-gift-closed {
+  opacity: 0;
+}
+html.christmas :is(.borderBox, .feed-comment-body, .bg-blur-white) {
+  background-image: linear-gradient(135deg, #123b30e8, #09291fd9 62%, #4e1929d9),
+    url('/christmas/reflection.webp');
+  background-size: cover, 100% 100%;
+  background-blend-mode: normal, screen;
+  box-shadow: inset 0 1px 1px #ffffff60, inset 0 -1px 0 #e9cf9660,
+    0 10px 30px #0005;
+}
+html.christmas :is(.borderBox, .feed-comment-body, .bg-blur-white):hover {
+  background-image: linear-gradient(135deg, #123b30cf, #09291fcf 62%, #4e1929cf),
+    url('/christmas/reflection.webp');
+}
+@media (prefers-reduced-motion: reduce) {
+  html.christmas .christmas-gift .holiday-gift-open,
+  html.christmas .christmas-gift .holiday-gift-closed {
+    transition: none;
+  }
+}
