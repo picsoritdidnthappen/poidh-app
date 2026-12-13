@@ -16,7 +16,7 @@ type Contributor = Identity & { usd: number };
 type Winner = Identity & { wins: number };
 type Snapshot = {
   founder: Identity | null;
-  stats: { totalRewardsPaid: number | null; activeRewards: number | null; bounties: number; completed: number; claims: number; transactions: number; members: number };
+  stats: { totalRewardsPaid: number | null; totalRewardsPaidWei: string; activeRewards: number | null; bounties: number; completed: number; claims: number; transactions: number; members: number };
   members: Member[];
   topContributors: Contributor[];
   topWinners: Winner[];
@@ -133,7 +133,9 @@ async function readAlbum(album: string): Promise<Snapshot> {
     SELECT jsonb_build_object(
       'founder', (SELECT to_jsonb(p) FROM founder f JOIN profiles p USING(address)),
       'stats', jsonb_build_object(
-        'totalRewardsPaid', (SELECT paid FROM money), 'activeRewards', (SELECT active FROM money),
+        'totalRewardsPaid', (SELECT paid FROM money),
+        'totalRewardsPaidWei', (SELECT COALESCE(SUM(amount) FILTER (WHERE completed AND chain_id IN (1, 42161, 8453)), 0)::text FROM amounts),
+        'activeRewards', (SELECT active FROM money),
         'bounties', (SELECT COUNT(*) FROM album_bounties), 'completed', (SELECT COUNT(*) FROM settled),
         'claims', (SELECT COUNT(*) FROM public_claims),
         'transactions', (SELECT COUNT(DISTINCT (chain_id, tx)) FROM events), 'members', (SELECT COUNT(*) FROM members)
