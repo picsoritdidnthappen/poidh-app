@@ -467,11 +467,11 @@ export const generateMetadataForAlbumPage = ({
 
   const ogImageUrl = `${APP_URL}/api/og/album?album=${encodeURIComponent(
     params.album
-  )}&imageFormat=og`;
-
+  )}&imageFormat=og&v=2`;
+  
   const previewImageUrl = `${APP_URL}/api/og/album?album=${encodeURIComponent(
     params.album
-  )}&imageFormat=preview`;
+  )}&imageFormat=preview&v=2`;
 
   return {
     metadataBase: new URL(APP_URL),
