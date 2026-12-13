@@ -402,6 +402,20 @@ export default function Logo() {
             <stop offset='1' stopColor='var(--cyber-accent-soft, #F89798)' />
           </linearGradient>
         </defs>
+        {/* Christmas mode: a Santa hat resting on the dot of the "i". */}
+        <g className='poidh-santa-hat' aria-hidden='true'>
+          <g transform='rotate(-14 49.5 7.6)'>
+            <path
+              d='M45.1 8.9c.4-3.6 2.6-6.7 5.9-7.9 1.5-.6 3.1-.5 4.5.2-.9 2.9-.3 5.4 1.6 7.2-3.9 1.1-8.3.9-12 .5Z'
+              fill='#e63946'
+            />
+            <path
+              d='M44.3 8.5c-.5-1.6 3.6-3 7.7-3.1 3.4-.1 6.2.6 6.5 2.2.3 1.6-3.9 2.6-8 2.7-3.5.1-5.9-.7-6.2-1.8Z'
+              fill='#fff7e6'
+            />
+            <circle cx='57.6' cy='6.1' r='1.75' fill='#fff7e6' />
+          </g>
+        </g>
       </svg>
     </div>
   );

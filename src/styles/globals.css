@@ -912,3 +912,296 @@ html.cyber .feed-comment-body {
 .poidh-comment-section .whitespace-pre-wrap {
   text-transform: none;
 }
+
+/* Christmas is a dark theme variant; all overrides are scoped to this selection. */
+html.christmas {
+  color-scheme: dark;
+  --poidh-red: 230 57 70;
+  --poidh-blue: 8 37 26;
+  --cyber-accent: #e63946;
+  --cyber-accent-deep: #a51d28;
+  --cyber-accent-soft: #ffd9dc;
+  --christmas-green: #2a9d5c;
+  --christmas-green-deep: #0d5a30;
+  --christmas-gold: #f4c95d;
+  --christmas-cream: #fff7e6;
+  --christmas-muted: #b9d6c3;
+}
+
+html.christmas body {
+  color: var(--christmas-cream);
+  background: linear-gradient(180deg, #04160e 0%, #0a2e1c 45%, #071f13 100%);
+}
+
+html.christmas .bg-whiteblue,
+html.christmas [class~='dark:bg-[#132b47]'],
+html.christmas [class~='dark:bg-[#0d1b2e]'],
+html.christmas [class~='dark:bg-[#0d1b2e]/50'] {
+  background-color: #08251a;
+}
+
+html.christmas .recent-payout-price {
+  background-color: #0c3524;
+}
+
+html.christmas [class~='dark:!bg-[#132b47]'] {
+  background-color: #08251a !important;
+}
+
+html.christmas [class~='dark:bg-[#2a4a6b]'] {
+  background-color: #0c3524;
+}
+
+html.christmas [class~='dark:from-[#0d1b2e]'] {
+  --tw-gradient-from: #04160e var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(4 22 14 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+html.christmas [class~='dark:via-[#1a3a5c]'] {
+  --tw-gradient-stops: var(--tw-gradient-from),
+    #0c3524 var(--tw-gradient-via-position), var(--tw-gradient-to);
+}
+
+html.christmas [class~='dark:to-[#0d1b2e]'],
+html.christmas [class~='dark:to-[#132b47]'],
+html.christmas [class~='dark:to-[#15304f]'],
+html.christmas [class~='dark:to-[#1a3a5c]'] {
+  --tw-gradient-to: #08251a var(--tw-gradient-to-position);
+}
+
+html.christmas .border-white,
+html.christmas [class~='border-[#D1ECFF]'],
+html.christmas [class~='dark:border-[#4a7ab5]'] {
+  border-color: #1d4a32;
+}
+
+html.christmas .text-white {
+  color: var(--christmas-cream);
+}
+
+html.christmas .bg-blur,
+html.christmas .bg-blur-white,
+html.christmas [class~='bg-white/30'],
+html.christmas [class~='bg-white/20'],
+html.christmas [class~='bg-[#D1ECFF]/20'] {
+  background-color: rgb(230 57 70 / 0.14);
+}
+
+html.christmas [class~='hover:bg-white/20']:hover,
+html.christmas [class~='hover:bg-[#D1ECFF]/20']:hover {
+  background-color: rgb(244 201 93 / 0.22);
+}
+
+html.christmas .poidh-funding-gradient {
+  @apply border-white/20 bg-gradient-to-r from-poidhRed/45 to-[#2a9d5c]/55 text-white transition-all duration-200 hover:from-poidhRed/55 hover:to-[#2a9d5c]/65;
+}
+
+html.christmas .bountyItem.pendingClaims .bg-gradient {
+  background: linear-gradient(to right, #b91d28, #2a9d5c);
+}
+
+html.christmas .bountyItem .borderBox {
+  border: 1px solid #1d4a32 !important;
+}
+
+html.christmas .bountyItem:hover .borderBox {
+  background-color: #0c3524;
+  border-color: #e63946 !important;
+  box-shadow: 0 0 14px rgb(230 57 70 / 0.18);
+}
+
+html.christmas .bountyItem p {
+  color: var(--christmas-muted);
+}
+
+html.christmas :is(button, a, input, textarea, select):focus-visible {
+  outline: 2px solid var(--christmas-gold);
+  outline-offset: 3px;
+}
+
+/* These surfaces can be rendered in portals outside the page container. */
+html.christmas .MuiDialog-paper,
+html.christmas .MuiDrawer-paper,
+html.christmas .MuiMenu-paper {
+  background: #061d12 !important;
+  color: var(--christmas-cream) !important;
+  border-color: #1d4a32 !important;
+}
+
+html.christmas .MuiSwitch-colorPrimary.Mui-checked {
+  color: var(--christmas-gold);
+}
+
+html.christmas .Toastify__toast-theme--light {
+  background-color: #061d12 !important;
+  border-color: #1d4a32 !important;
+  color: var(--christmas-cream) !important;
+}
+
+html.christmas * {
+  scrollbar-color: #1d4a32 transparent;
+}
+
+html.christmas ::-webkit-scrollbar-thumb {
+  background-color: #1d4a32;
+}
+
+html.christmas .text-poidhRed {
+  color: #ff818a !important;
+}
+
+html.christmas .border-poidhRed {
+  border-color: var(--cyber-accent) !important;
+}
+
+html.christmas .bg-poidhRed {
+  background-color: #c1272d !important;
+  color: var(--christmas-cream) !important;
+}
+
+html.christmas .bg-poidhRed,
+html.christmas .bg-poidhRed *,
+html.christmas [class~='bg-[#f15e5f]'],
+html.christmas [class~='bg-[#f15e5f]'] * {
+  color: var(--christmas-cream) !important;
+}
+
+/* Keep feed claim loading overlays readable in Christmas mode. */
+html.christmas .bg-poidhRed [class~='bg-black/35'],
+html.christmas .bg-poidhRed [class~='bg-black/35'] * {
+  color: var(--christmas-cream) !important;
+}
+
+/* Icons on the deep-red surfaces stay light. */
+html.christmas .bg-poidhRed .fill-white,
+html.christmas .bg-poidhRed svg [fill='white'],
+html.christmas .bg-poidhRed svg [fill='#fff'],
+html.christmas .bg-poidhRed svg [fill='#ffffff'],
+html.christmas [class~='bg-[#f15e5f]'] .fill-white,
+html.christmas [class~='bg-[#f15e5f]'] svg [fill='white'],
+html.christmas [class~='bg-[#f15e5f]'] svg [fill='#fff'],
+html.christmas [class~='bg-[#f15e5f]'] svg [fill='#ffffff'] {
+  fill: var(--christmas-cream) !important;
+}
+
+html.christmas [class~='text-[#f15e5f]'] {
+  color: #ff818a !important;
+}
+
+html.christmas [class~='bg-[#f15e5f]'] {
+  background-color: #c1272d !important;
+  color: var(--christmas-cream) !important;
+}
+
+html.christmas [class~='bg-[#cf5d5d]'] {
+  background-color: #a51d28;
+}
+html.christmas [class~='bg-[#102A43]'] {
+  background-color: #061d12;
+}
+html.christmas [class~='border-t-[#ff6e6e]'],
+html.christmas [class~='border-l-[#ff6e6e]'] {
+  border-top-color: var(--christmas-gold);
+  border-left-color: var(--christmas-gold);
+}
+html.christmas [class~='border-r-[#cf5d5d]'],
+html.christmas [class~='border-b-[#cf5d5d]'] {
+  border-right-color: #a51d28;
+  border-bottom-color: #a51d28;
+}
+html.christmas [class~='hover:bg-[#FF3737]']:hover {
+  background-color: var(--christmas-cream);
+  color: #061d12;
+}
+
+html.christmas .feed-comment-body {
+  background: #0c3524;
+  border-color: rgb(230 57 70 / 0.3);
+  box-shadow: 0 4px 14px rgb(0 0 0 / 0.24),
+    inset 0 0 0 1px rgb(244 201 93 / 0.06);
+}
+
+/* The Santa hat only exists in Christmas mode. */
+.poidh-santa-hat {
+  display: none;
+}
+
+html.christmas .poidh-santa-hat {
+  display: inline;
+}
+
+/* Lightweight CSS-only snow: two fixed layers of drifting flakes. */
+html.christmas body::before,
+html.christmas body::after {
+  content: '';
+  position: fixed;
+  top: -100vh;
+  left: 0;
+  width: 100%;
+  height: 200vh;
+  pointer-events: none;
+  z-index: 30;
+  background-repeat: repeat;
+}
+
+html.christmas body::before {
+  background-image: radial-gradient(
+      1.6px 1.6px at 18px 22px,
+      rgb(255 255 255 / 0.95) 50%,
+      transparent 51%
+    ),
+    radial-gradient(
+      1.2px 1.2px at 74px 96px,
+      rgb(255 255 255 / 0.8) 50%,
+      transparent 51%
+    ),
+    radial-gradient(
+      1.8px 1.8px at 132px 48px,
+      rgb(255 255 255 / 0.85) 50%,
+      transparent 51%
+    ),
+    radial-gradient(
+      1.1px 1.1px at 176px 138px,
+      rgb(255 255 255 / 0.7) 50%,
+      transparent 51%
+    );
+  background-size: 200px 200px, 240px 240px, 280px 280px, 320px 320px;
+  opacity: 0.55;
+  animation: poidh-snowfall 26s linear infinite;
+}
+
+html.christmas body::after {
+  background-image: radial-gradient(
+      2.6px 2.6px at 40px 60px,
+      rgb(255 255 255 / 0.55) 50%,
+      transparent 51%
+    ),
+    radial-gradient(
+      2.2px 2.2px at 150px 180px,
+      rgb(255 255 255 / 0.45) 50%,
+      transparent 51%
+    ),
+    radial-gradient(
+      3px 3px at 260px 110px,
+      rgb(255 255 255 / 0.5) 50%,
+      transparent 51%
+    );
+  background-size: 340px 340px, 420px 420px, 500px 500px;
+  opacity: 0.35;
+  animation: poidh-snowfall 44s linear infinite;
+}
+
+@keyframes poidh-snowfall {
+  to {
+    transform: translateY(100vh);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.christmas body::before,
+  html.christmas body::after {
+    animation: none;
+    opacity: 0.3;
+  }
+}

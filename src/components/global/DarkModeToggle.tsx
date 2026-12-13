@@ -42,11 +42,37 @@ function MoonIcon({ size = 24 }: { size?: number }) {
   );
 }
 
+function PresentIcon({ size = 24 }: { size?: number }) {
+  return (
+    <svg
+      xmlns='http://www.w3.org/2000/svg'
+      fill='none'
+      width={size}
+      height={size}
+      viewBox='0 0 24 24'
+      strokeWidth={1.5}
+      stroke='currentColor'
+    >
+      <path
+        strokeLinecap='round'
+        strokeLinejoin='round'
+        d='M3.75 8.25h16.5v3H3.75v-3Zm1.5 3v8.25h13.5V11.25M12 8.25v11.25M12 8.25c-1.35 0-4.5-.3-4.5-2.7 0-1.35 1.05-2.4 2.4-2.4 1.95 0 2.1 3.15 2.1 5.1Zm0 0c1.35 0 4.5-.3 4.5-2.7 0-1.35-1.05-2.4-2.4-2.4-1.95 0-2.1 3.15-2.1 5.1Z'
+      />
+    </svg>
+  );
+}
+
 export default function DarkModeToggle() {
   const { theme, toggleTheme } = useTheme();
 
   const nextTheme =
-    theme === 'light' ? 'night' : theme === 'dark' ? 'cyber' : 'day';
+    theme === 'light'
+      ? 'night'
+      : theme === 'dark'
+      ? 'cyber'
+      : theme === 'cyber'
+      ? 'christmas'
+      : 'day';
   const label = `switch to ${nextTheme} mode`;
 
   return (
@@ -63,6 +89,8 @@ export default function DarkModeToggle() {
         <span aria-hidden='true' className='font-mono text-lg'>
           &gt;_
         </span>
+      ) : theme === 'cyber' ? (
+        <PresentIcon />
       ) : (
         <SunIcon />
       )}
