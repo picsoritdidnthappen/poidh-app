@@ -201,7 +201,14 @@ export async function GET(request: NextRequest) {
       });
     }
     const { members, ...overview } = snapshot;
-    return NextResponse.json({ ...overview, members: members.slice(0, 18) }, { headers: CACHE_HEADERS });
+    // Keep the sidebar's existing 18 members. For OG images, take up to 25
+    // members with cached PFPs from the full activity-ranked snapshot.
+    // This is an in-memory filter, not another database or identity query.
+    const ogMembers = members
+      .filter((member) => typeof member.pfpUrl === 'string' && member.pfpUrl.length > 0)
+      .slice(0, 25)
+      .map(({ address, pfpUrl }) => ({ address, pfpUrl }));
+    return NextResponse.json({ ...overview, members: members.slice(0, 18), ogMembers }, { headers: CACHE_HEADERS });
   } catch (error) {
     console.warn('Album overview unavailable', error);
     return NextResponse.json({ error: 'Unable to load album info' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
