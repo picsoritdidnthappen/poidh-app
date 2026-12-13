@@ -144,6 +144,10 @@ html.cyber .poidh-funding-gradient {
   @apply from-poidhRed/35 to-[#20964d]/50 hover:from-poidhRed/45 hover:to-[#20964d]/60;
 }
 
+html.xmas .poidh-funding-gradient {
+  @apply from-poidhRed/45 to-[#1f9d55]/55 hover:from-poidhRed/55 hover:to-[#1f9d55]/65;
+}
+
 .otherClaims .submitForVote {
   display: none;
 }
@@ -865,6 +869,297 @@ html.cyber [class~='hover:bg-[#FF3737]']:hover {
   color: #03180f;
 }
 
+/*
+ * Xmas is a dark green/red theme variant; all overrides are scoped to this
+ * selection. It always rides on the 'dark' class, so any surface the rules
+ * below don't cover falls back to the regular dark palette.
+ */
+html.xmas {
+  color-scheme: dark;
+  --poidh-red: 224 71 63;
+  --poidh-blue: 7 38 28;
+  --xmas-green: #1f9d55;
+  --xmas-green-deep: #14713c;
+  --xmas-green-soft: #35b26b;
+  --xmas-red: #e0473f;
+  --xmas-red-deep: #a81f24;
+  --xmas-gold: #f7d070;
+  --xmas-gold-deep: #d9a83c;
+  --xmas-cream: #f6f1e2;
+  /* Reuse the components that key off the cyber accent variables. */
+  --cyber-accent: var(--xmas-red);
+  --cyber-accent-deep: var(--xmas-red-deep);
+  --cyber-accent-soft: #ffd9c9;
+  --cyber-nav-shadow: rgb(31 157 85 / 0.18);
+}
+
+html.xmas body {
+  color: #f6f1e2;
+  background: linear-gradient(
+    to bottom,
+    #071c11,
+    #0d2e1c,
+    #0a2417,
+    #071c11
+  );
+}
+
+html.xmas .bg-whiteblue,
+html.xmas [class~='dark:bg-[#132b47]'],
+html.xmas [class~='dark:bg-[#0d1b2e]'],
+html.xmas [class~='dark:bg-[#0d1b2e]/50'] {
+  background-color: #0d2c1c;
+}
+
+html.xmas .recent-payout-price {
+  background-color: #14523a;
+}
+
+/* Existing dialog classes use !important to override Material UI. */
+html.xmas [class~='dark:!bg-[#132b47]'] {
+  background-color: #0d2c1c !important;
+}
+
+html.xmas [class~='dark:bg-[#2a4a6b]'] {
+  background-color: #14523a;
+}
+
+html.xmas [class~='dark:from-[#0d1b2e]'] {
+  --tw-gradient-from: #071c11 var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(7 28 17 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+html.xmas [class~='dark:via-[#1a3a5c]'] {
+  --tw-gradient-stops: var(--tw-gradient-from),
+    #0d2c1c var(--tw-gradient-via-position), var(--tw-gradient-to);
+}
+
+html.xmas [class~='dark:to-[#0d1b2e]'],
+html.xmas [class~='dark:to-[#132b47]'],
+html.xmas [class~='dark:to-[#15304f]'],
+html.xmas [class~='dark:to-[#1a3a5c]'] {
+  --tw-gradient-to: #0a2417 var(--tw-gradient-to-position);
+}
+
+html.xmas .border-white,
+html.xmas [class~='border-[#D1ECFF]'],
+html.xmas [class~='dark:border-[#4a7ab5]'] {
+  border-color: #2c5a40;
+}
+
+html.xmas .text-white {
+  color: #f6f1e2;
+}
+
+html.xmas .bg-blur,
+html.xmas .bg-blur-white,
+html.xmas [class~='bg-white/30'],
+html.xmas [class~='bg-white/20'],
+html.xmas [class~='bg-[#D1ECFF]/20'] {
+  background-color: rgb(31 157 85 / 0.14);
+}
+
+html.xmas [class~='hover:bg-white/20']:hover,
+html.xmas [class~='hover:bg-[#D1ECFF]/20']:hover {
+  background-color: rgb(31 157 85 / 0.24);
+}
+
+html.xmas .bountyItem.pendingClaims .bg-gradient {
+  background: linear-gradient(to right, #a81f24, #1f9d55);
+}
+
+html.xmas .bountyItem .borderBox {
+  border: 1px solid #2c5a40 !important;
+}
+
+html.xmas .bountyItem:hover .borderBox {
+  background-color: #14523a;
+  border-color: #35b26b !important;
+  box-shadow: 0 0 12px rgb(31 157 85 / 0.16);
+}
+
+html.xmas .bountyItem p {
+  color: #9fb8a6;
+}
+
+html.xmas :is(button, a, input, textarea, select):focus-visible {
+  outline: 2px solid #35b26b;
+  outline-offset: 3px;
+}
+
+/* These surfaces can be rendered in portals outside the page container. */
+html.xmas .MuiDialog-paper,
+html.xmas .MuiDrawer-paper,
+html.xmas .MuiMenu-paper {
+  background: #0d2c1c !important;
+  color: #f6f1e2 !important;
+  border-color: #2c5a40 !important;
+}
+
+html.xmas .MuiSwitch-colorPrimary.Mui-checked {
+  color: var(--xmas-red);
+}
+
+html.xmas .Toastify__toast-theme--light {
+  background-color: #0d2c1c !important;
+  border-color: #2c5a40 !important;
+  color: #f6f1e2 !important;
+}
+
+html.xmas * {
+  scrollbar-color: #2c5a40 transparent;
+}
+
+html.xmas ::-webkit-scrollbar-thumb {
+  background-color: #2c5a40;
+}
+
+/* Selected controls sit on the bright accent, so use dark foregrounds. */
+html.xmas #btn-container button[aria-pressed='true'],
+html.xmas .bg-poidhRed.text-white {
+  color: #071c11;
+}
+
+html.xmas .text-poidhRed {
+  color: var(--xmas-red) !important;
+}
+
+html.xmas .border-poidhRed {
+  border-color: var(--xmas-red) !important;
+}
+
+html.xmas .bg-poidhRed {
+  background-color: var(--xmas-red) !important;
+  color: #071c11 !important;
+}
+
+/*
+ * Bright xmas-red surfaces always use dark foregrounds.
+ * The wildcard catches labels such as "issuer:" that have their
+ * own text-color utility instead of text-white.
+ */
+html.xmas .bg-poidhRed,
+html.xmas .bg-poidhRed *,
+html.xmas [class~='bg-[#f15e5f]'],
+html.xmas [class~='bg-[#f15e5f]'] * {
+  color: #071c11 !important;
+}
+
+/* Keep feed claim loading overlays readable in xmas mode.
+   The dark overlay needs light text even inside a red card. */
+html.xmas .bg-poidhRed [class~='bg-black/35'],
+html.xmas .bg-poidhRed [class~='bg-black/35'] * {
+  color: #f6f1e2 !important;
+}
+
+/* Icons on bright xmas-red surfaces should also use the dark foreground. */
+html.xmas .bg-poidhRed .fill-white,
+html.xmas .bg-poidhRed svg [fill='white'],
+html.xmas .bg-poidhRed svg [fill='#fff'],
+html.xmas .bg-poidhRed svg [fill='#ffffff'],
+html.xmas [class~='bg-[#f15e5f]'] .fill-white,
+html.xmas [class~='bg-[#f15e5f]'] svg [fill='white'],
+html.xmas [class~='bg-[#f15e5f]'] svg [fill='#fff'],
+html.xmas [class~='bg-[#f15e5f]'] svg [fill='#ffffff'] {
+  fill: #071c11 !important;
+}
+
+/* Farcaster image asset on bright xmas-red surfaces. */
+html.xmas .bg-poidhRed img[src*='farcaster' i],
+html.xmas .bg-poidhRed a[href*='farcaster' i] img,
+html.xmas [class~='bg-[#f15e5f]'] img[src*='farcaster' i],
+html.xmas [class~='bg-[#f15e5f]'] a[href*='farcaster' i] img {
+  filter: brightness(0) saturate(100%) !important;
+}
+
+html.xmas [class~='text-[#f15e5f]'] {
+  color: var(--xmas-red) !important;
+}
+
+html.xmas [class~='bg-[#f15e5f]'] {
+  background-color: var(--xmas-red) !important;
+  color: #071c11 !important;
+}
+
+html.xmas [class~='bg-[#cf5d5d]'] {
+  background-color: var(--xmas-red-deep);
+}
+html.xmas [class~='bg-[#102A43]'] {
+  background-color: #0d2c1c;
+}
+html.xmas [class~='border-t-[#ff6e6e]'],
+html.xmas [class~='border-l-[#ff6e6e]'] {
+  border-top-color: #ffd9c9;
+  border-left-color: #ffd9c9;
+}
+html.xmas [class~='border-r-[#cf5d5d]'],
+html.xmas [class~='border-b-[#cf5d5d]'] {
+  border-right-color: var(--xmas-red-deep);
+  border-bottom-color: var(--xmas-red-deep);
+}
+html.xmas [class~='hover:bg-[#FF3737]']:hover {
+  background-color: #35b26b;
+  color: #071c11;
+}
+
+/* Snowfall overlay for the xmas theme (markup comes from Snowfall.tsx). */
+.xmas-snowfall {
+  position: fixed;
+  inset: 0;
+  z-index: 30;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.xmas-snowflake {
+  position: absolute;
+  top: -32px;
+  filter: drop-shadow(0 0 2px rgb(255 255 255 / 0.35));
+  animation: xmas-snow-fall linear infinite;
+  will-change: transform;
+}
+
+@keyframes xmas-snow-fall {
+  0% {
+    transform: translate3d(0, 0, 0) rotate(0deg);
+  }
+
+  100% {
+    transform: translate3d(var(--xmas-drift, 40px), 115vh, 0)
+      rotate(320deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-snowfall {
+    display: none;
+  }
+}
+
+/* Gentle wobble for the Santa hat on the logo. */
+.xmas-santa-hat {
+  transform-origin: 51px 10px;
+  animation: xmas-hat-wobble 3.2s ease-in-out infinite;
+}
+
+@keyframes xmas-hat-wobble {
+  0%,
+  100% {
+    transform: rotate(0deg);
+  }
+
+  50% {
+    transform: rotate(-4deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .xmas-santa-hat {
+    animation: none;
+  }
+}
+
 /* Feed comment surface */
 .feed-comment-body {
   background: rgba(0, 0, 0, 0.1);
@@ -884,6 +1179,14 @@ html.cyber .feed-comment-body {
   border-color: rgba(66, 215, 123, 0.35);
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22),
     inset 0 0 0 1px rgba(66, 215, 123, 0.06);
+}
+
+/* Xmas mode */
+html.xmas .feed-comment-body {
+  background: #14523a;
+  border-color: rgba(53, 178, 107, 0.35);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22),
+    inset 0 0 0 1px rgba(53, 178, 107, 0.06);
 }
 
 /* Toast notifications flush with top of viewport */
