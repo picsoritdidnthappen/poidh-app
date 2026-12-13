@@ -42,7 +42,7 @@ function MoonIcon({ size = 24 }: { size?: number }) {
   );
 }
 
-function GiftIcon({ size = 24 }: { size?: number }) {
+function SnowflakeIcon({ size = 24 }: { size?: number }) {
   return (
     <svg
       xmlns='http://www.w3.org/2000/svg'
@@ -57,7 +57,7 @@ function GiftIcon({ size = 24 }: { size?: number }) {
       <path
         strokeLinecap='round'
         strokeLinejoin='round'
-        d='M21 11.25v8.25a1.5 1.5 0 0 1-1.5 1.5H4.5a1.5 1.5 0 0 1-1.5-1.5v-8.25M12 4.875A2.625 2.625 0 1 0 9.375 7.5H12m0-2.625V7.5m0-2.625A2.625 2.625 0 1 1 14.625 7.5H12m0 0V21m-8.625-9.75h18c.621 0 1.125-.504 1.125-1.125v-1.5c0-.621-.504-1.125-1.125-1.125h-18c-.621 0-1.125.504-1.125 1.125v1.5c0 .621.504 1.125 1.125 1.125Z'
+        d='M12 2.5v19M3.8 7.25l16.4 9.5M3.8 16.75l16.4-9.5M9.5 3.5 12 6l2.5-2.5M9.5 20.5 12 18l2.5 2.5M3.5 10.5l3.4-1-.9-3.400M20.5 13.5l-3.4 1 .9 3.400M6 18l.9-3.500-3.4-1M18 6l-.9 3.5 3.4 1'
       />
     </svg>
   );
@@ -91,7 +91,7 @@ export default function DarkModeToggle() {
           &gt;_
         </span>
       ) : theme === 'cyber' ? (
-        <GiftIcon />
+        <SnowflakeIcon />
       ) : (
         <SunIcon />
       )}

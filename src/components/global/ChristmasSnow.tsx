@@ -1,9 +1,9 @@
 import type { CSSProperties } from 'react';
 
 // Fixed pseudo-random spread, so server and browser render the same flakes.
-const FLAKES = Array.from({ length: 36 }, (_, i) => {
+const FLAKES = Array.from({ length: 28 }, (_, i) => {
   const spread = (seed: number, range: number) => ((i + 1) * seed) % range;
-  const size = 3 + spread(7, 6);
+  const size = 8 + spread(7, 10);
   const duration = 11 + spread(13, 12);
   return {
     left: spread(37, 100),

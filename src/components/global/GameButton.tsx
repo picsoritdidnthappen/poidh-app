@@ -2,7 +2,7 @@
 
 import { useId } from 'react';
 import { useTheme } from '@/context/ThemeContext';
-import GiftButton from '@/components/global/GiftButton';
+import SnowGlobeButton from '@/components/global/SnowGlobeButton';
 
 export default function GameButton({
   hideShadow: hideGradient = false,
@@ -1199,7 +1199,7 @@ export default function GameButton({
         </defs>
       </svg>
 
-      <GiftButton hideShadow={hideGradient} />
+      <SnowGlobeButton hideShadow={hideGradient} />
     </div>
   );
 }
@@ -1619,7 +1619,7 @@ export function PlainGameButton({
         </defs>
       </svg>
 
-      <GiftButton hideShadow={hideGradient} pressable={false} />
+      <SnowGlobeButton hideShadow={hideGradient} pressable={false} />
     </div>
   );
 }

@@ -85,25 +85,32 @@ export default function Logo() {
         {/* Santa hat, shown only by the Christmas theme */}
         <g className='christmas-only'>
           <path
-            d='M3.6 11.6C3.4 6.2 6.6 1.6 11.4 1.2C15.2 0.9 17.6 4 18.4 11C13.4 9.9 8.4 10 3.6 11.6Z'
-            fill='#D62839'
-            stroke='#8E1020'
-            strokeWidth='0.5'
+            d='M4 11C4 4 9 .8 14 2.2c4 1.2 7 4.300 7.500 9.300-2-2.5-3.5-3-5-3l1 2.5z'
+            fill='#d62839'
+            stroke='#7d0d1c'
+            strokeWidth='.5'
+            strokeLinejoin='round'
           />
           <path
-            d='M10.8 1.3C7 0.2 2.4 1.4 1.2 6.2C3 4.3 5.4 3.7 7.6 4.2Z'
-            fill='#C11C30'
+            d='M9 4.5c2-1.500 4-1.700 6-1'
+            fill='none'
+            stroke='#ff7a85'
+            strokeWidth='.8'
+            strokeLinecap='round'
           />
-          <circle cx='1.5' cy='6.8' r='2.3' fill='#FFFFFF' />
-          <rect
-            x='2.2'
-            y='9.8'
-            width='17.8'
-            height='4'
-            rx='2'
-            fill='#FFFFFF'
-            stroke='#D5E2DC'
-            strokeWidth='0.4'
+          <circle
+            cx='21.3'
+            cy='12.3'
+            r='2.4'
+            fill='#fff'
+            stroke='#b9d3c8'
+            strokeWidth='.4'
+          />
+          <path
+            d='M2.500 11.500q1.500-2 3.500-1.300 2-1.500 4-.5 2-1.200 4-.2 2-.8 3.500.5 1.500 1.500 0 3-7-1.500-14 1-2-.8-1-2.500z'
+            fill='#fff'
+            stroke='#b9d3c8'
+            strokeWidth='.4'
           />
         </g>
         <defs>
