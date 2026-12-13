@@ -490,7 +490,6 @@ export const generateMetadataForAlbumPage = ({
       url: canonicalUrl,
       images: [
         getOgImage(ogImageUrl, `${params.album} bounties on poidh`),
-        getOgImage(APP_OG_IMAGE_URL, 'poidh'),
       ],
       type: 'website',
       locale: 'en_US',
