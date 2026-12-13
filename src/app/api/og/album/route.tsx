@@ -15,6 +15,10 @@ const LOGO = 'https://poidh.xyz/Logo_poidh.svg';
 const MIN_PAID_WEI = BigInt('10000000000000000'); // 0.01 ETH, not DEGEN
 const FETCH_TIMEOUT_MS = 5000;
 const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+const MAX_AVATARS = 10;
+const MIN_AVATARS = 3;
+const MAX_AVATAR_CANDIDATES = 25;
+const AVATAR_BATCH_SIZE = 10;
 const CACHE_CONTROL = 'public, max-age=0, s-maxage=600, stale-while-revalidate=600';
 const RETRY_CACHE = 'public, max-age=0, s-maxage=60';
 let fontPromise: Promise<ArrayBuffer> | null = null;
@@ -232,7 +236,7 @@ async function loadAvatar(url: string, context: string): Promise<string | null> 
     if (!response || !supportedMime(response.bytes)) return null;
     const { default: sharp } = await import('sharp');
     const png = await sharp(response.bytes, { animated: false, limitInputPixels: 4_000_000 })
-      .timeout({ seconds: 3 }).rotate().resize(160, 160, { fit: 'cover', position: 'centre' })
+      .timeout({ seconds: 3 }).rotate().resize(256, 256, { fit: 'cover', position: 'centre' })
       .png().toBuffer();
     return `data:image/png;base64,${png.toString('base64')}`;
   } catch (error) {
@@ -244,6 +248,7 @@ async function loadAvatar(url: string, context: string): Promise<string | null> 
 type Overview = {
   stats: { totalRewardsPaid: number | null; totalRewardsPaidWei: string; bounties: number; completed: number; claims: number; transactions: number; members: number };
   members: { address: string; pfpUrl: string | null; transactions: number }[];
+  ogMembers?: { address: string; pfpUrl: string | null }[];
 };
 
 async function getOverview(album: string): Promise<Overview> {
@@ -263,7 +268,6 @@ async function getOverview(album: string): Promise<Overview> {
   return data;
 }
 
-const count = (n: number) => n.toLocaleString('en-US');
 function paidLabel(stats: Overview['stats']): string {
   if (typeof stats.totalRewardsPaid === 'number' && Number.isFinite(stats.totalRewardsPaid) && stats.totalRewardsPaid >= 0) {
     return stats.totalRewardsPaid.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
@@ -289,42 +293,72 @@ function SimpleCard({ album, isOg }: { album: string; isOg: boolean }) {
   );
 }
 
+// Split into balanced, centered rows. A small group gets larger circles
+// instead of leaving the space reserved for ten avatars empty.
 function RichCard({ album, isOg, stats, avatars }: { album: string; isOg: boolean; stats: Overview['stats']; avatars: string[] }) {
-  const showAvatars = avatars.length >= 3;
+  const showAvatars = avatars.length >= MIN_AVATARS;
+  const width = isOg ? 1200 : 600;
+  const padding = isOg ? 42 : 24;
+  const innerWidth = width - padding * 2;
+  const columnGap = isOg ? 32 : 16;
+  const avatarWidth = isOg ? 650 : 314;
+  const leftWidth = showAvatars ? innerWidth - avatarWidth - columnGap : innerWidth;
+  const gap = isOg ? 12 : 8;
   const firstRow = Math.ceil(avatars.length / 2);
-  const rows = avatars.length <= 5 ? [avatars] : [avatars.slice(0, firstRow), avatars.slice(firstRow)];
-  const size = isOg ? (avatars.length <= 3 ? 132 : avatars.length <= 5 ? 94 : 88) : (avatars.length <= 3 ? 68 : 42);
-  const gap = isOg ? 13 : 6;
-  const titleSize = Math.min(isOg ? 70 : 39, Math.floor((isOg ? 1100 : 550) / Math.max(1, Array.from(album).length) / 0.65));
+  const rows = [avatars.slice(0, firstRow), avatars.slice(firstRow)].filter((row) => row.length > 0);
+  const size = Math.min(isOg ? 200 : 116, Math.floor((avatarWidth - Math.max(0, firstRow - 1) * gap) / Math.max(1, firstRow)));
+  const border = isOg ? 3 : 2;
   const paid = paidLabel(stats);
-  const statsRows = [
-    `${count(stats.bounties)} bounties`, `${count(stats.claims)} claims`,
-    `${count(stats.transactions)} transactions`, `${count(stats.members)} ${showAvatars ? 'members' : 'community members'}`,
-  ];
+  const fitFont = (value: string, max: number, availableWidth: number) =>
+    Math.min(max, Math.floor(availableWidth / Math.max(1, Array.from(value).length) / 0.66));
+  // Preserve the album name for normal lengths; ellipsize unusually long
+  // names only when necessary to keep the subtitle and payout legible.
+  const nameMin = isOg ? 25 : 16;
+  const maxNameChars = Math.max(1, Math.floor(leftWidth / (nameMin * 0.66)));
+  const chars = Array.from(album);
+  const name = chars.length > maxNameChars ? chars.slice(0, maxNameChars - 1).join('') + '…' : album;
   return (
-    <div style={{ height: '100%', width: '100%', display: 'flex', flexDirection: 'column', background: BRAND_BG, padding: isOg ? '42px' : '24px', color: '#ffffff', fontFamily: 'GeistMono', justifyContent: 'space-between' }}>
-      <div style={{ display: 'flex', flexDirection: 'column', flexShrink: 0, alignItems: showAvatars ? 'flex-start' : 'center' }}>
-        <div style={{ display: 'flex', maxWidth: '100%', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', fontSize: Math.max(isOg ? 24 : 16, titleSize), lineHeight: 1.1, fontWeight: 700 }}>{album}</div>
-        <div style={{ display: 'flex', fontSize: isOg ? 25 : 17, color: '#eaf4ff', marginTop: isOg ? 10 : 6 }}>a poidh album</div>
-      </div>
-      <div style={{ display: 'flex', flex: 1, alignItems: 'center', justifyContent: showAvatars ? 'space-between' : 'center', gap: isOg ? 24 : 12 }}>
-        <div style={{ display: 'flex', flexDirection: 'column', alignItems: showAvatars ? 'flex-start' : 'center', width: showAvatars ? (isOg ? 530 : 278) : '100%', flexShrink: 0 }}>
-          <div style={{ display: 'flex', fontSize: isOg ? 24 : 15, color: '#eaf4ff' }}>{paid.endsWith(' eth') ? 'eth rewards paid' : 'total rewards paid'}</div>
-          <div style={{ display: 'flex', fontSize: Math.max(isOg ? 26 : 17, Math.min(isOg ? 54 : 30, Math.floor((showAvatars ? (isOg ? 530 : 278) : (isOg ? 1100 : 550)) / Math.max(1, paid.length) / 0.65))), lineHeight: 1.1, marginTop: isOg ? 7 : 4, marginBottom: isOg ? 24 : 12 }}>{paid}</div>
-          {statsRows.map((line) => <div key={line} style={{ display: 'flex', fontSize: isOg ? 26 : 16, lineHeight: 1.2, marginBottom: isOg ? 10 : 5 }}>{line}</div>)}
+    <div style={{ height: '100%', width: '100%', display: 'flex', alignItems: 'stretch', background: BRAND_BG, padding, color: '#ffffff', fontFamily: 'GeistMono', gap: showAvatars ? columnGap : 0 }}>
+      <div style={{ display: 'flex', width: leftWidth, flexShrink: 0, flexDirection: 'column', justifyContent: 'space-between', alignItems: showAvatars ? 'flex-start' : 'center' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', width: '100%', alignItems: showAvatars ? 'flex-start' : 'center' }}>
+          <div style={{ display: 'flex', maxWidth: '100%', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', fontSize: Math.max(nameMin, fitFont(name, isOg ? 76 : 48, leftWidth)), lineHeight: 1.1, fontWeight: 700 }}>{name}</div>
+          <div style={{ display: 'flex', fontSize: isOg ? 25 : 17, color: '#eaf4ff', marginTop: isOg ? 10 : 6 }}>a poidh album</div>
         </div>
-        {showAvatars && <div style={{ display: 'flex', flex: 1, minWidth: 0, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap }}>
-          {rows.map((row, i) => <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap }}>
-            {row.map((src, j) => <div key={j} style={{ display: 'flex', width: size, height: size, flexShrink: 0, borderRadius: '50%', overflow: 'hidden', border: `${isOg ? 3 : 2}px solid #ffffff` }}>
-              <img src={src} alt='' width={size - (isOg ? 6 : 4)} height={size - (isOg ? 6 : 4)} style={{ objectFit: 'cover', borderRadius: '50%' }} />
-            </div>)}
-          </div>)}
-          <div style={{ display: 'flex', marginTop: isOg ? 8 : 4, fontSize: isOg ? 21 : 12, color: '#eaf4ff' }}>most active members</div>
-        </div>}
+        <div style={{ display: 'flex', flexDirection: 'column', width: '100%', alignItems: showAvatars ? 'flex-start' : 'center' }}>
+          <div style={{ display: 'flex', fontSize: isOg ? 25 : 16, color: '#eaf4ff' }}>{paid.endsWith(' eth') ? 'eth rewards paid' : 'total rewards paid'}</div>
+          <div style={{ display: 'flex', fontSize: fitFont(paid, isOg ? 64 : 36, leftWidth), lineHeight: 1.1, marginTop: isOg ? 10 : 6, whiteSpace: 'nowrap' }}>{paid}</div>
+        </div>
+        <div style={{ display: 'flex', flexShrink: 0, justifyContent: showAvatars ? 'flex-start' : 'center', alignItems: 'center' }}><img src={LOGO} width={isOg ? 186 : 116} alt='POIDH Logo' /></div>
       </div>
-      <div style={{ display: 'flex', flexShrink: 0, justifyContent: showAvatars ? 'flex-start' : 'center', alignItems: 'center' }}><img src={LOGO} width={isOg ? 186 : 116} alt='POIDH Logo' /></div>
+      {showAvatars && <div style={{ display: 'flex', width: avatarWidth, flexShrink: 0, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap }}>
+        {rows.map((row, i) => <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap }}>
+          {row.map((src, j) => <div key={j} style={{ display: 'flex', width: size, height: size, flexShrink: 0, borderRadius: '50%', overflow: 'hidden', border: `${border}px solid #ffffff` }}>
+            <img src={src} alt='' width={size - border * 2} height={size - border * 2} style={{ objectFit: 'cover', borderRadius: '50%' }} />
+          </div>)}
+        </div>)}
+      </div>}
     </div>
   );
+}
+
+// The backend supplies a bounded list of cached PFPs in activity order.
+// Load in batches, stopping as soon as ten successful images are available.
+// Promise.all preserves the rank order even if downloads finish out of order.
+async function loadAlbumAvatars(overview: Overview, album: string): Promise<{ avatars: string[]; hadFailures: boolean }> {
+  const pool = Array.isArray(overview.ogMembers) ? overview.ogMembers : overview.members;
+  const candidates = pool.filter((m) => typeof m?.address === 'string' && typeof m.pfpUrl === 'string' && m.pfpUrl.length > 0).slice(0, MAX_AVATAR_CANDIDATES);
+  if (candidates.length < MIN_AVATARS) return { avatars: [], hadFailures: false };
+  const avatars: string[] = [];
+  let hadFailures = false;
+  for (let start = 0; start < candidates.length && avatars.length < MAX_AVATARS; start += AVATAR_BATCH_SIZE) {
+    const batch = candidates.slice(start, start + AVATAR_BATCH_SIZE);
+    const loaded = await Promise.all(batch.map((m) => loadAvatar(m.pfpUrl!, `${album}:${m.address.slice(0, 6)}`)));
+    for (const image of loaded) {
+      if (image === null) hadFailures = true;
+      else if (avatars.length < MAX_AVATARS) avatars.push(image);
+    }
+  }
+  return { avatars, hadFailures };
 }
 
 export async function GET(request: Request) {
@@ -353,12 +387,13 @@ export async function GET(request: Request) {
     if (stats.members < 3 || BigInt(stats.totalRewardsPaidWei) < MIN_PAID_WEI) {
       return await render(<SimpleCard album={album} isOg={isOg} />, CACHE_CONTROL);
     }
-    // Sidebar already orders members by qualifying tx count. Only use its top ten.
-    const candidates = overview.members.slice(0, 10).filter((m) => typeof m.pfpUrl === 'string' && m.pfpUrl.length > 0);
-    const avatars = candidates.length < 3 ? [] : (await Promise.all(candidates.map((m) => loadAvatar(m.pfpUrl!, `${album}:${m.address.slice(0, 6)}`)))).filter((src): src is string => src !== null);
-    const usable = avatars.length >= 3 ? avatars : [];
+    const { avatars, hadFailures } = await loadAlbumAvatars(overview, album);
+    const usable = avatars.length >= MIN_AVATARS ? avatars : [];
     try {
-      return await render(<RichCard album={album} isOg={isOg} stats={stats} avatars={usable} />, avatars.length < candidates.length && candidates.length >= 3 ? RETRY_CACHE : CACHE_CONTROL);
+      // Older cached overview responses may not contain the new candidate pool.
+      // Recheck those sooner, as well as incomplete clusters after fetch failures.
+      const retry = !Array.isArray(overview.ogMembers) || (hadFailures && avatars.length < MAX_AVATARS);
+      return await render(<RichCard album={album} isOg={isOg} stats={stats} avatars={usable} />, retry ? RETRY_CACHE : CACHE_CONTROL);
     } catch (error) {
       console.warn('Album OG rich render failed', { album, error });
       if (usable.length) {
