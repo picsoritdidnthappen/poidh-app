@@ -224,7 +224,11 @@ export async function GET(request: NextRequest) {
       .filter((member) => typeof member.pfpUrl === 'string' && member.pfpUrl.length > 0)
       .slice(0, 25)
       .map(({ address, pfpUrl }) => ({ address, pfpUrl }));
-    return NextResponse.json({ ...overview, members: members.slice(0, 18), ogMembers }, { headers: CACHE_HEADERS });
+    // Supply the top twelve ranked wallets regardless of whether they have a
+    // PFP. The OG renderer skips wallets already represented by a loaded PFP.
+    // Keep ogMembers unchanged for compatibility with older OG deployments.
+    const ogFallbackMembers = members.slice(0, 12).map(({ address }) => address);
+    return NextResponse.json({ ...overview, members: members.slice(0, 18), ogMembers, ogFallbackMembers }, { headers: CACHE_HEADERS });
   } catch (error) {
     console.warn('Album overview unavailable', error);
     return NextResponse.json({ error: 'Unable to load album info' }, { status: 503, headers: { 'Cache-Control': 'no-store' } });
