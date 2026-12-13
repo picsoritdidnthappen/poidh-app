@@ -3,6 +3,136 @@
 import { useId } from 'react';
 import { useTheme } from '@/context/ThemeContext';
 
+/**
+ * Christmas variation of the joystick button: a wrapped gift box.
+ * Rendered only in the xmas theme; same SVG size/classes as the
+ * joystick so the surrounding .button hover behaviour is untouched.
+ */
+function GiftBox({
+  hideShadow,
+  pressed,
+  id,
+}: {
+  hideShadow: boolean;
+  pressed: boolean;
+  id: string;
+}) {
+  const frame = pressed
+    ? 'translate(79 79) scale(0.96) translate(-79 -79) translate(0 3)'
+    : undefined;
+
+  return (
+    <svg
+      className={pressed ? 'press' : 'normal'}
+      width='125'
+      height='125'
+      viewBox='0 0 157 157'
+      fill='none'
+      xmlns='http://www.w3.org/2000/svg'
+      aria-hidden='true'
+    >
+      {!hideShadow && (
+        <circle
+          cx='79'
+          cy='79.5'
+          r='58'
+          fill='var(--xmas-green, #1f9d55)'
+          filter={`url(#${id}-glow)`}
+        />
+      )}
+      <g transform={frame} filter={`url(#${id}-lift)`}>
+        {/* box body */}
+        <rect
+          x='35'
+          y='59'
+          width='88'
+          height='64'
+          rx='7'
+          fill={`url(#${id}-box)`}
+          stroke='var(--xmas-green-deep, #14713c)'
+          strokeWidth='2'
+        />
+        {/* lid */}
+        <rect
+          x='27'
+          y='41'
+          width='103'
+          height='25'
+          rx='7'
+          fill={`url(#${id}-lid)`}
+          stroke='var(--xmas-green-deep, #14713c)'
+          strokeWidth='2'
+        />
+        {/* ribbons */}
+        <rect
+          x='71.5'
+          y='43'
+          width='14'
+          height='21'
+          fill='var(--xmas-red, #e0403f)'
+        />
+        <rect
+          x='71.5'
+          y='66'
+          width='14'
+          height='55'
+          fill='var(--xmas-red, #e0403f)'
+        />
+        <path
+          d='M78.5 43h2v21h-2V43ZM78.5 66h2v55h-2V66Z'
+          fill='var(--xmas-red-deep, #a81f24)'
+          fillOpacity='0.55'
+        />
+        {/* bow */}
+        <path
+          d='M79 41C66 27.5 47.5 30.5 51.5 42c2.8 8.2 17.5 4.4 27.5-1Z'
+          fill='var(--xmas-red, #e0403f)'
+          stroke='var(--xmas-red-deep, #a81f24)'
+          strokeWidth='1.5'
+        />
+        <path
+          d='M79 41c13-13.5 31.5-10.5 27.5 1-2.8 8.2-17.5 4.4-27.5-1Z'
+          fill='var(--xmas-red, #e0403f)'
+          stroke='var(--xmas-red-deep, #a81f24)'
+          strokeWidth='1.5'
+        />
+        <circle
+          cx='79'
+          cy='41'
+          r='5.2'
+          fill='var(--xmas-gold, #f7d070)'
+          stroke='var(--xmas-gold-deep, #d9a83c)'
+          strokeWidth='1.4'
+        />
+      </g>
+      <defs>
+        {!hideShadow && (
+          <filter id={`${id}-glow`} x='0' y='0' width='157' height='157'>
+            <feGaussianBlur in='SourceGraphic' stdDeviation='5' />
+          </filter>
+        )}
+        <filter id={`${id}-lift`} x='20' y='30' width='120' height='110'>
+          <feDropShadow
+            dx='0'
+            dy={pressed ? '5' : '3'}
+            stdDeviation='3'
+            floodColor='#06130b'
+            floodOpacity={pressed ? '0.55' : '0.4'}
+          />
+        </filter>
+        <linearGradient id={`${id}-box`} x1='79' y1='59' x2='79' y2='123'>
+          <stop stopColor='var(--xmas-green, #1f9d55)' />
+          <stop offset='1' stopColor='var(--xmas-green-deep, #14713c)' />
+        </linearGradient>
+        <linearGradient id={`${id}-lid`} x1='79' y1='41' x2='79' y2='66'>
+          <stop stopColor='var(--xmas-green-soft, #35b26b)' />
+          <stop offset='1' stopColor='var(--xmas-green, #1f9d55)' />
+        </linearGradient>
+      </defs>
+    </svg>
+  );
+}
+
 export default function GameButton({
   hideShadow: hideGradient = false,
 }: {
@@ -10,8 +140,18 @@ export default function GameButton({
 }) {
   const { theme } = useTheme();
   const isCyber = theme === 'cyber';
+  const isXmas = theme === 'xmas';
   const normalId = useId();
   const pressedId = useId();
+
+  if (isXmas) {
+    return (
+      <div className='flex justify-center items-center'>
+        <GiftBox hideShadow={hideGradient} pressed={false} id={normalId} />
+        <GiftBox hideShadow={hideGradient} pressed={true} id={pressedId} />
+      </div>
+    );
+  }
 
   return (
     <div className='flex justify-center items-center'>
@@ -1208,7 +1348,16 @@ export function PlainGameButton({
 }) {
   const { theme } = useTheme();
   const isCyber = theme === 'cyber';
+  const isXmas = theme === 'xmas';
   const normalId = useId();
+
+  if (isXmas) {
+    return (
+      <div className='flex justify-center items-center'>
+        <GiftBox hideShadow={hideGradient} pressed={false} id={normalId} />
+      </div>
+    );
+  }
 
   return (
     <div className='flex justify-center items-center'>

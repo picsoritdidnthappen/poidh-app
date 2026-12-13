@@ -42,11 +42,37 @@ function MoonIcon({ size = 24 }: { size?: number }) {
   );
 }
 
+function SnowflakeIcon({ size = 24 }: { size?: number }) {
+  return (
+    <svg
+      xmlns='http://www.w3.org/2000/svg'
+      fill='none'
+      width={size}
+      height={size}
+      viewBox='0 0 24 24'
+      strokeWidth={1.5}
+      stroke='currentColor'
+    >
+      <path
+        strokeLinecap='round'
+        strokeLinejoin='round'
+        d='M12 2.25v19.5m0-19.5-2.25 2.25M12 2.25l2.25 2.25m-2.25 17.25-2.25-2.25M12 21.75l2.25-2.25M3.4 7.125l17.2 9.75M3.4 7.125l-.25 3.224M3.4 7.125l3.224.25m13.976 9.5.25-3.224m-.25 3.224-3.224-.25M3.4 16.875l17.2-9.75M3.4 16.875l-.25-3.224M3.4 16.875l3.224-.25m13.976-9.5.25 3.224m-.25-3.224-3.224.25'
+      />
+    </svg>
+  );
+}
+
 export default function DarkModeToggle() {
   const { theme, toggleTheme } = useTheme();
 
   const nextTheme =
-    theme === 'light' ? 'night' : theme === 'dark' ? 'cyber' : 'day';
+    theme === 'light'
+      ? 'night'
+      : theme === 'dark'
+        ? 'cyber'
+        : theme === 'cyber'
+          ? 'xmas'
+          : 'day';
   const label = `switch to ${nextTheme} mode`;
 
   return (
@@ -63,6 +89,8 @@ export default function DarkModeToggle() {
         <span aria-hidden='true' className='font-mono text-lg'>
           &gt;_
         </span>
+      ) : theme === 'cyber' ? (
+        <SnowflakeIcon />
       ) : (
         <SunIcon />
       )}

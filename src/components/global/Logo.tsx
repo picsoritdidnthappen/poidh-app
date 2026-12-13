@@ -1,4 +1,11 @@
+'use client';
+
+import { useTheme } from '@/context/ThemeContext';
+
 export default function Logo() {
+  const { theme } = useTheme();
+  const isXmas = theme === 'xmas';
+
   return (
     <div className='w-[100px]'>
       <svg
@@ -402,6 +409,26 @@ export default function Logo() {
             <stop offset='1' stopColor='var(--cyber-accent-soft, #F89798)' />
           </linearGradient>
         </defs>
+        {isXmas && (
+          <g className='xmas-santa-hat' aria-hidden='true'>
+            {/* tip */}
+            <path
+              d='M46.2 8.2C45.4 4.8 46.9 1.9 49.9 0.9C52.9 -0.1 55.6 1.2 56.7 4.2C57.4 6.1 57.2 7.7 56.9 8.6L46.2 8.2Z'
+              fill='#E0403F'
+            />
+            {/* pompom */}
+            <circle cx='57.4' cy='4.4' r='2.4' fill='#FBF7EE' />
+            {/* brim */}
+            <rect
+              x='45'
+              y='7.2'
+              width='13.6'
+              height='3.2'
+              rx='1.6'
+              fill='#FBF7EE'
+            />
+          </g>
+        )}
       </svg>
     </div>
   );
