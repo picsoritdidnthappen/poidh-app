@@ -236,7 +236,7 @@ async function loadAvatar(url: string, context: string): Promise<string | null> 
     if (!response || !supportedMime(response.bytes)) return null;
     const { default: sharp } = await import('sharp');
     const png = await sharp(response.bytes, { animated: false, limitInputPixels: 4_000_000 })
-      .timeout({ seconds: 3 }).rotate().resize(256, 256, { fit: 'cover', position: 'centre' })
+      .timeout({ seconds: 3 }).rotate().resize(384, 384, { fit: 'cover', position: 'centre' })
       .png().toBuffer();
     return `data:image/png;base64,${png.toString('base64')}`;
   } catch (error) {
@@ -293,50 +293,83 @@ function SimpleCard({ album, isOg }: { album: string; isOg: boolean }) {
   );
 }
 
-// Split into balanced, centered rows. A small group gets larger circles
-// instead of leaving the space reserved for ten avatars empty.
-function RichCard({ album, isOg, stats, avatars }: { album: string; isOg: boolean; stats: Overview['stats']; avatars: string[] }) {
-  const showAvatars = avatars.length >= MIN_AVATARS;
-  const width = isOg ? 1200 : 600;
-  const padding = isOg ? 42 : 24;
-  const innerWidth = width - padding * 2;
-  const columnGap = isOg ? 32 : 16;
-  const avatarWidth = isOg ? 650 : 314;
-  const leftWidth = showAvatars ? innerWidth - avatarWidth - columnGap : innerWidth;
-  const gap = isOg ? 12 : 8;
-  const firstRow = Math.ceil(avatars.length / 2);
-  const rows = [avatars.slice(0, firstRow), avatars.slice(firstRow)].filter((row) => row.length > 0);
-  const size = Math.min(isOg ? 200 : 116, Math.floor((avatarWidth - Math.max(0, firstRow - 1) * gap) / Math.max(1, firstRow)));
-  const border = isOg ? 3 : 2;
+// The collage fills the full right-hand panel in both image formats.
+function getMosaicDimensions(isOg: boolean) {
+  return isOg
+    ? { width: 780, height: 630, leftWidth: 420, gap: 4 }
+    : { width: 382, height: 400, leftWidth: 218, gap: 2 };
+}
+
+// Balanced rows, with no empty cells. Three members get full-height slices.
+function getMosaicTiles(count: number, isOg: boolean) {
+  const layouts: Record<number, number[]> = {
+    3: [3], 4: [2, 2], 5: [3, 2], 6: [3, 3],
+    7: [4, 3], 8: [3, 3, 2], 9: [3, 3, 3], 10: [3, 4, 3],
+  };
+  const rows = layouts[count];
+  if (!rows) throw new Error('Invalid album mosaic avatar count');
+  const { width, height, gap } = getMosaicDimensions(isOg);
+  const availableHeight = height - gap * (rows.length - 1);
+  return rows.flatMap((columns, row) => {
+    const top = Math.floor(row * availableHeight / rows.length) + row * gap;
+    const bottom = Math.floor((row + 1) * availableHeight / rows.length) + row * gap;
+    const availableWidth = width - gap * (columns - 1);
+    return Array.from({ length: columns }, (_, col) => {
+      const left = Math.floor(col * availableWidth / columns) + col * gap;
+      const right = Math.floor((col + 1) * availableWidth / columns) + col * gap;
+      return { left, top, width: right - left, height: bottom - top };
+    });
+  });
+}
+
+// Pre-crop using Sharp rather than depending on the OG renderer to support
+// object-fit. All inputs are PNGs already downloaded and sanitized above.
+async function buildMosaic(avatars: string[], isOg: boolean): Promise<string> {
+  const { default: sharp } = await import('sharp');
+  const { width, height } = getMosaicDimensions(isOg);
+  const tiles = getMosaicTiles(avatars.length, isOg);
+  const layers = await Promise.all(tiles.map(async (tile, i) => {
+    const src = avatars[i];
+    const bytes = Buffer.from(src.slice(src.indexOf(',') + 1), 'base64');
+    const input = await sharp(bytes, { limitInputPixels: 4_000_000 })
+      .timeout({ seconds: 3 })
+      .resize(tile.width, tile.height, { fit: 'cover', position: 'centre' })
+      .flatten({ background: '#163a55' })
+      .png().toBuffer();
+    return { input, left: tile.left, top: tile.top };
+  }));
+  const png = await sharp({ create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .timeout({ seconds: 3 }).composite(layers).png().toBuffer();
+  return `data:image/png;base64,${png.toString('base64')}`;
+}
+
+function RichCard({ album, isOg, stats, mosaic }: { album: string; isOg: boolean; stats: Overview['stats']; mosaic: string }) {
+  const { width: mosaicWidth, height, leftWidth } = getMosaicDimensions(isOg);
+  const paddingLeft = isOg ? 42 : 20;
+  const paddingRight = isOg ? 24 : 14;
+  const contentWidth = leftWidth - paddingLeft - paddingRight;
   const paid = paidLabel(stats);
-  const fitFont = (value: string, max: number, availableWidth: number) =>
-    Math.min(max, Math.floor(availableWidth / Math.max(1, Array.from(value).length) / 0.66));
-  // Preserve the album name for normal lengths; ellipsize unusually long
-  // names only when necessary to keep the subtitle and payout legible.
+  const fitFont = (value: string, max: number) =>
+    Math.min(max, Math.floor(contentWidth / Math.max(1, Array.from(value).length) / 0.66));
   const nameMin = isOg ? 25 : 16;
-  const maxNameChars = Math.max(1, Math.floor(leftWidth / (nameMin * 0.66)));
+  const maxNameChars = Math.max(1, Math.floor(contentWidth / (nameMin * 0.66)));
   const chars = Array.from(album);
   const name = chars.length > maxNameChars ? chars.slice(0, maxNameChars - 1).join('') + '…' : album;
+  const rewardLabel = paid.endsWith(' eth') ? 'eth rewards paid' : 'total rewards paid';
   return (
-    <div style={{ height: '100%', width: '100%', display: 'flex', alignItems: 'stretch', background: BRAND_BG, padding, color: '#ffffff', fontFamily: 'GeistMono', gap: showAvatars ? columnGap : 0 }}>
-      <div style={{ display: 'flex', width: leftWidth, flexShrink: 0, flexDirection: 'column', justifyContent: 'space-between', alignItems: showAvatars ? 'flex-start' : 'center' }}>
-        <div style={{ display: 'flex', flexDirection: 'column', width: '100%', alignItems: showAvatars ? 'flex-start' : 'center' }}>
-          <div style={{ display: 'flex', maxWidth: '100%', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', fontSize: Math.max(nameMin, fitFont(name, isOg ? 76 : 48, leftWidth)), lineHeight: 1.1, fontWeight: 700 }}>{name}</div>
-          <div style={{ display: 'flex', fontSize: isOg ? 25 : 17, color: '#eaf4ff', marginTop: isOg ? 10 : 6 }}>a poidh album</div>
+    <div style={{ height: '100%', width: '100%', display: 'flex', alignItems: 'stretch', background: BRAND_BG, color: '#ffffff', fontFamily: 'GeistMono' }}>
+      <div style={{ display: 'flex', width: leftWidth, height, flexShrink: 0, flexDirection: 'column', justifyContent: 'space-between', alignItems: 'flex-start', padding: `${isOg ? 66 : 40}px ${paddingRight}px ${isOg ? 42 : 24}px ${paddingLeft}px` }}>
+        <div style={{ display: 'flex', flexDirection: 'column', width: contentWidth, alignItems: 'flex-start' }}>
+          <div style={{ display: 'flex', maxWidth: '100%', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', fontSize: Math.max(nameMin, fitFont(name, isOg ? 76 : 48)), lineHeight: 1.1, fontWeight: 700 }}>{name}</div>
+          <div style={{ display: 'flex', fontSize: fitFont('a poidh album', isOg ? 25 : 17), color: '#eaf4ff', marginTop: isOg ? 10 : 6, whiteSpace: 'nowrap' }}>a poidh album</div>
         </div>
-        <div style={{ display: 'flex', flexDirection: 'column', width: '100%', alignItems: showAvatars ? 'flex-start' : 'center' }}>
-          <div style={{ display: 'flex', fontSize: isOg ? 25 : 16, color: '#eaf4ff' }}>{paid.endsWith(' eth') ? 'eth rewards paid' : 'total rewards paid'}</div>
-          <div style={{ display: 'flex', fontSize: fitFont(paid, isOg ? 64 : 36, leftWidth), lineHeight: 1.1, marginTop: isOg ? 10 : 6, whiteSpace: 'nowrap' }}>{paid}</div>
+        <div style={{ display: 'flex', flexDirection: 'column', width: contentWidth, alignItems: 'flex-start', marginTop: isOg ? 18 : 10 }}>
+          <div style={{ display: 'flex', fontSize: fitFont(rewardLabel, isOg ? 25 : 16), color: '#eaf4ff', whiteSpace: 'nowrap' }}>{rewardLabel}</div>
+          <div style={{ display: 'flex', fontSize: fitFont(paid, isOg ? 64 : 36), lineHeight: 1.1, marginTop: isOg ? 10 : 6, whiteSpace: 'nowrap' }}>{paid}</div>
         </div>
-        <div style={{ display: 'flex', flexShrink: 0, justifyContent: showAvatars ? 'flex-start' : 'center', alignItems: 'center' }}><img src={LOGO} width={isOg ? 186 : 116} alt='POIDH Logo' /></div>
+        <div style={{ display: 'flex', flexShrink: 0, justifyContent: 'flex-start', alignItems: 'center' }}><img src={LOGO} width={isOg ? 186 : 116} alt='POIDH Logo' /></div>
       </div>
-      {showAvatars && <div style={{ display: 'flex', width: avatarWidth, flexShrink: 0, flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap }}>
-        {rows.map((row, i) => <div key={i} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap }}>
-          {row.map((src, j) => <div key={j} style={{ display: 'flex', width: size, height: size, flexShrink: 0, borderRadius: '50%', overflow: 'hidden', border: `${border}px solid #ffffff` }}>
-            <img src={src} alt='' width={size - border * 2} height={size - border * 2} style={{ objectFit: 'cover', borderRadius: '50%' }} />
-          </div>)}
-        </div>)}
-      </div>}
+      <img src={mosaic} alt='' width={mosaicWidth} height={height} style={{ flexShrink: 0 }} />
     </div>
   );
 }
@@ -388,18 +421,17 @@ export async function GET(request: Request) {
       return await render(<SimpleCard album={album} isOg={isOg} />, CACHE_CONTROL);
     }
     const { avatars, hadFailures } = await loadAlbumAvatars(overview, album);
-    const usable = avatars.length >= MIN_AVATARS ? avatars : [];
+    // Missing or broken PFPs do not produce a sparse rich card. Keep the
+    // original single-word design when fewer than three images are usable.
+    const retry = !Array.isArray(overview.ogMembers) || (hadFailures && avatars.length < MAX_AVATARS);
+    if (avatars.length < MIN_AVATARS) {
+      return await render(<SimpleCard album={album} isOg={isOg} />, retry ? RETRY_CACHE : CACHE_CONTROL);
+    }
     try {
-      // Older cached overview responses may not contain the new candidate pool.
-      // Recheck those sooner, as well as incomplete clusters after fetch failures.
-      const retry = !Array.isArray(overview.ogMembers) || (hadFailures && avatars.length < MAX_AVATARS);
-      return await render(<RichCard album={album} isOg={isOg} stats={stats} avatars={usable} />, retry ? RETRY_CACHE : CACHE_CONTROL);
+      const mosaic = await buildMosaic(avatars, isOg);
+      return await render(<RichCard album={album} isOg={isOg} stats={stats} mosaic={mosaic} />, retry ? RETRY_CACHE : CACHE_CONTROL);
     } catch (error) {
-      console.warn('Album OG rich render failed', { album, error });
-      if (usable.length) {
-        try { return await render(<RichCard album={album} isOg={isOg} stats={stats} avatars={[]} />, RETRY_CACHE); }
-        catch (retryError) { console.warn('Album OG stats-only render failed', { album, error: retryError }); }
-      }
+      console.warn('Album OG mosaic render failed; rendering simple card', { album, error });
       return await render(<SimpleCard album={album} isOg={isOg} />, RETRY_CACHE);
     }
   } catch (error) {
