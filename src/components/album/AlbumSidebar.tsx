@@ -46,9 +46,9 @@ function Profile({ person, avatarOnly = false }: { person: Identity; avatarOnly?
   return (
     <Link href={`/account/${encodeURIComponent(person.address)}`} prefetch={false}
       title={`${person.label} (${person.address})`} aria-label={avatarOnly ? `view ${person.label}'s profile` : undefined}
-      className='inline-flex min-w-0 items-center gap-2 rounded-full hover:opacity-80'>
+      className={`${avatarOnly ? 'inline-flex shrink-0' : 'flex w-full min-w-0'} items-center gap-2 rounded-full hover:opacity-80`}>
       <Avatar person={person} size={avatarOnly ? 32 : 28} />
-      {!avatarOnly && <span className='truncate text-sm'>{person.label}</span>}
+      {!avatarOnly && <span className='min-w-0 flex-1 truncate text-sm'>{person.label}</span>}
     </Link>
   );
 }
@@ -65,7 +65,7 @@ function Ranking({ title, people, empty }: { title: string; people: { person: Id
         {people.map(({ person, value }, index) => (
           <li key={person.address} className='flex min-w-0 items-center gap-2'>
             <span className='shrink-0 text-xs text-white/60'>{index + 1}.</span>
-            <span className='min-w-0 flex-1'><Profile person={person} /></span>
+            <div className='min-w-0 flex-1 overflow-hidden'><Profile person={person} /></div>
             <span className='shrink-0 text-xs tabular-nums'>{value}</span>
           </li>
         ))}
