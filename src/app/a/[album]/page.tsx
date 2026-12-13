@@ -9,12 +9,15 @@ import PastBountyCard, {
 } from '@/components/bounty/PastBountyCard';
 import Navbar from '@/components/global/Navbar';
 import InfiniteScroll from 'react-infinite-scroller';
+import { Info } from 'lucide-react';
+import AlbumSidebar from '@/components/album/AlbumSidebar';
 
 export default function Album({ params }: { params: { album: string } }) {
   const album = params.album ?? 'album';
   const [display, setDisplay] = useState<BountyDisplayType>('open');
   const [sliderStyle, setSliderStyle] = useState({ left: 0, width: 0 });
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const [infoOpen, setInfoOpen] = useState(false);
 
   const bounties = trpc.bounties.fetchByAlbum.useInfiniteQuery(
     {
@@ -72,6 +75,10 @@ export default function Album({ params }: { params: { album: string } }) {
           <h1 className='max-w-full font-mono text-[clamp(1.25rem,6vw,2.25rem)] sm:text-4xl leading-tight tracking-tight [overflow-wrap:anywhere]'>
             {album}
           </h1>
+          <button type='button' aria-haspopup='dialog' onClick={() => setInfoOpen(true)}
+            className='mx-auto mt-3 flex items-center gap-1 text-sm underline hover:no-underline xl:hidden'>
+            view info <Info size={16} className='text-poidhRed' />
+          </button>
         </div>
         <div className='z-1 flex flex-wrap container mx-auto border-b border-white hover:border-white py-6 md:pb-12 sm:pb-8 pt-4  w-full items-center justify-center px-8'>
           <div
@@ -145,7 +152,8 @@ export default function Album({ params }: { params: { album: string } }) {
           </div>
         </div>
 
-        <div className='pb-20 z-1 mt-7'>
+        <div className='pb-20 z-1 mt-7 xl:container xl:mx-auto xl:grid xl:grid-cols-[minmax(0,1fr)_320px] xl:items-start xl:gap-8 xl:px-4'>
+          <div className='min-w-0 xl:[&_.bountyItem]:col-span-6 2xl:[&_.bountyItem]:col-span-4 xl:[&_.list]:gap-8'>
           {bounties.isLoading ? (
             <div className='container mx-auto p-4 flex items-center justify-center mt-24'>
               <div className='flex items-center gap-3 text-white/60'>
@@ -190,7 +198,7 @@ export default function Album({ params }: { params: { album: string } }) {
                 }
                 threshold={500}
               >
-                <div className={PAST_BOUNTY_GRID_CLASS}>
+                <div className={`${PAST_BOUNTY_GRID_CLASS} xl:gap-8 xl:[&>*]:col-span-6 2xl:[&>*]:col-span-4`}>
                   {allItems.map(({ acceptedClaim, ...bounty }) =>
                     acceptedClaim &&
                     !bounty.inProgress &&
@@ -225,6 +233,8 @@ export default function Album({ params }: { params: { album: string } }) {
               </div>
             </div>
           )}
+          </div>
+          <AlbumSidebar key={album.toLowerCase()} album={album} infoOpen={infoOpen} onInfoClose={() => setInfoOpen(false)} />
         </div>
       </div>
       <Navbar type='bounty' />
