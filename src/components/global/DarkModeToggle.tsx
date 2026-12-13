@@ -1,7 +1,8 @@
 'use client';
 
-import { playChristmasSound } from './ChristmasSound';
-import { Snowflake } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { playChristmasSound, setChristmasMusic } from './ChristmasSound';
+import { Snowflake, Volume2, VolumeX } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 
 function SunIcon({ size = 24 }: { size?: number }) {
@@ -46,6 +47,26 @@ function MoonIcon({ size = 24 }: { size?: number }) {
 
 export default function DarkModeToggle() {
   const { theme, toggleTheme } = useTheme();
+  const [muted, setMuted] = useState(false);
+  useEffect(() => {
+    try {
+      setMuted(localStorage.getItem('poidh-christmas-muted') === 'true');
+    } catch {}
+  }, []);
+  useEffect(() => {
+    if (theme !== 'christmas' || muted) {
+      setChristmasMusic(false);
+      return;
+    }
+    const start = () => setChristmasMusic(true);
+    document.addEventListener('pointerdown', start, { once: true });
+    document.addEventListener('keydown', start, { once: true });
+    return () => {
+      document.removeEventListener('pointerdown', start);
+      document.removeEventListener('keydown', start);
+      setChristmasMusic(false);
+    };
+  }, [theme, muted]);
 
   const nextTheme =
     theme === 'light'
@@ -58,27 +79,51 @@ export default function DarkModeToggle() {
   const label = `switch to ${nextTheme} mode`;
 
   return (
-    <button
-      type='button'
-      title={label}
-      onClick={() => {
-        if (theme === 'cyber') playChristmasSound('bells');
-        toggleTheme();
-      }}
-      className='rounded-lg backdrop-blur-sm bg-white/30 h-10 w-10 flex items-center justify-center mr-2 hover:bg-white/20 transition-colors'
-      aria-label={label}
-    >
-      {theme === 'light' ? (
-        <MoonIcon />
-      ) : theme === 'dark' ? (
-        <span aria-hidden='true' className='font-mono text-lg'>
-          &gt;_
-        </span>
-      ) : theme === 'cyber' ? (
-        <Snowflake size={24} strokeWidth={1.5} />
-      ) : (
-        <SunIcon />
+    <>
+      <button
+        type='button'
+        title={label}
+        onClick={() => {
+          if (theme === 'cyber' && !muted) {
+            playChristmasSound('bells');
+            setChristmasMusic(true);
+          }
+          if (theme === 'christmas') setChristmasMusic(false);
+          toggleTheme();
+        }}
+        className='rounded-lg backdrop-blur-sm bg-white/30 h-10 w-10 flex items-center justify-center mr-2 hover:bg-white/20 transition-colors'
+        aria-label={label}
+      >
+        {theme === 'light' ? (
+          <MoonIcon />
+        ) : theme === 'dark' ? (
+          <span aria-hidden='true' className='font-mono text-lg'>
+            &gt;_
+          </span>
+        ) : theme === 'cyber' ? (
+          <Snowflake size={24} strokeWidth={1.5} />
+        ) : (
+          <SunIcon />
+        )}
+      </button>
+      {theme === 'christmas' && (
+        <button
+          type='button'
+          aria-label={muted ? 'enable Christmas music' : 'mute Christmas music'}
+          aria-pressed={!muted}
+          className='rounded-lg bg-white/20 h-10 w-10 flex items-center justify-center mr-2'
+          onClick={() => {
+            const next = !muted;
+            setMuted(next);
+            try {
+              localStorage.setItem('poidh-christmas-muted', String(next));
+            } catch {}
+            setChristmasMusic(!next);
+          }}
+        >
+          {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+        </button>
       )}
-    </button>
+    </>
   );
 }

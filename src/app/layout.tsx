@@ -12,6 +12,7 @@ import CryptoWalletMobilePopup from '@/components/global/CryptoWalletMobilePopup
 import Footer from '@/components/global/Footer';
 import KonamiCamera from '@/components/global/KonamiCamera';
 import { Analytics } from '@vercel/analytics/next';
+import ChristmasLighting from '@/components/global/ChristmasLighting';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { WALLET_COOKIE_NAME } from '@/utils/walletCookieName';
 import ExternalLinkGate from '@/components/global/ExternalLinkGate';
@@ -128,6 +129,7 @@ export default function RootLayout({
       </head>
       <body className='bg-blue-300 text-white'>
         <ThemeProvider>
+          <ChristmasLighting />
           <TRPCProvider>
             <WalletProvider walletCookie={walletCookie}>
               <LoadingLayout>

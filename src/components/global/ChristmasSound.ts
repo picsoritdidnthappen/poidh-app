@@ -9,3 +9,21 @@ export function playChristmasSound(kind: 'bells' | 'santa') {
     // Audio is decorative; never block the underlying action.
   }
 }
+
+let music: HTMLAudioElement | undefined;
+export function setChristmasMusic(enabled: boolean) {
+  try {
+    if (!enabled) {
+      music?.pause();
+      return;
+    }
+    if (!music) {
+      music = new Audio('/christmas/jingle-bells.wav');
+      music.loop = true;
+      music.volume = 0.22;
+    }
+    void music.play().catch(() => undefined);
+  } catch {
+    /* decorative audio */
+  }
+}

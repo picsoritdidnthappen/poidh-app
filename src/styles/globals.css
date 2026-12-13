@@ -1195,17 +1195,33 @@ html.christmas .christmas-gift:active .holiday-gift-open {
 html.christmas .christmas-gift:active .holiday-gift-closed {
   opacity: 0;
 }
-html.christmas :is(.borderBox, .feed-comment-body, .bg-blur-white) {
-  background-image: linear-gradient(135deg, #123b30e8, #09291fd9 62%, #4e1929d9),
-    url('/christmas/reflection.webp');
-  background-size: cover, 100% 100%;
-  background-blend-mode: normal, screen;
-  box-shadow: inset 0 1px 1px #ffffff60, inset 0 -1px 0 #e9cf9660,
-    0 10px 30px #0005;
+/* Real-time specular response; no baked reflection textures. */
+html.christmas
+  :is(.borderBox, .feed-comment-body, .bg-blur-white, .bg-whiteblue) {
+  --light-x: 25%;
+  --light-y: 0%;
+  background: radial-gradient(
+      ellipse at var(--light-x) var(--light-y),
+      #ddffed28,
+      transparent 58%
+    ),
+    linear-gradient(
+      155deg,
+      #ffffff16 0%,
+      transparent 32%,
+      #d9ffdd08 58%,
+      #c92d4322 100%
+    ),
+    linear-gradient(135deg, #164c39db, #09291fdd 65%, #431a2bd9);
+  border-color: #c9f9dc55;
+  box-shadow: inset 0 1px 1px #ffffff65, inset 1px 0 1px #c6f5de25,
+    inset 0 -2px 2px #d7b77235, 0 12px 30px #0005;
 }
-html.christmas :is(.borderBox, .feed-comment-body, .bg-blur-white):hover {
-  background-image: linear-gradient(135deg, #123b30cf, #09291fcf 62%, #4e1929cf),
-    url('/christmas/reflection.webp');
+html.christmas
+  :is(.borderBox, .feed-comment-body, .bg-blur-white, .bg-whiteblue):hover {
+  border-color: #f4e4b899;
+  box-shadow: inset 0 1px 1px #ffffff95, inset 0 -1px 1px #f9d49155,
+    0 12px 32px #0006, 0 0 22px #c2e6ce12;
 }
 @media (prefers-reduced-motion: reduce) {
   html.christmas .christmas-gift .holiday-gift-open,
