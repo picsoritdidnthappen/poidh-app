@@ -51,22 +51,39 @@ async function readAlbum(album: string): Promise<Snapshot> {
       JOIN album_bounties b ON b.id = t.bounty_id AND b.chain_id = t.chain_id
       LEFT JOIN public_claims c ON c.id = t.claim_id AND c.chain_id = t.chain_id AND c.bounty_id = b.id
       WHERE t.claim_id IS NULL OR c.id IS NOT NULL
+    ), album_participants AS MATERIALIZED (
+      SELECT b.id, b.chain_id, LOWER(p.user_address) AS address,
+        p.amount::numeric AS amount, b.is_canceled
+      FROM "ParticipationsBounties" p
+      JOIN album_bounties b ON b.id = p.bounty_id AND b.chain_id = p.chain_id
     ), member_events AS (
+      -- Use indexed bounty/claim issuers for creation events rather than
+      -- crediting a potential gasless relayer. Other indexed event addresses
+      -- represent the recorded participants, including refund/cancel events.
       SELECT chain_id, tx, CASE
         WHEN action = 'bounty created' THEN bounty_issuer
         WHEN action = 'claim created' THEN claim_issuer
         ELSE actor END AS address
       FROM events
-      WHERE action IN ('bounty created', 'claim created', 'voted', 'voting resolved', 'vote resolved')
-        OR action LIKE '%submitted for vote'
-        OR action ~ '^[+][0-9]+([.][0-9]+)? (eth|degen)$'
-        -- Do not credit a passive recipient of a payout as a confirmer.
-        OR (action = 'claim accepted' AND actor = bounty_issuer)
-    ), members AS MATERIALIZED (
+    ), member_addresses AS (
+      -- Membership is inclusive: one public participation is enough.
+      -- Include creators (including the founder), all public claimants
+      -- (including winners), and recorded contributors even if older
+      -- transaction history is missing or the bounty was canceled.
+      SELECT issuer AS address FROM album_bounties
+      UNION SELECT issuer FROM public_claims
+      UNION SELECT address FROM album_participants
+      UNION SELECT address FROM member_events
+    ), member_activity AS (
       SELECT address, COUNT(DISTINCT (chain_id, tx))::int AS transactions
       FROM member_events
-      WHERE address ~ '^0x[0-9a-f]{40}$' AND address <> '0x0000000000000000000000000000000000000000'
-      GROUP BY address HAVING COUNT(DISTINCT (chain_id, tx)) >= 3
+      WHERE tx IS NOT NULL AND tx <> ''
+      GROUP BY address
+    ), members AS MATERIALIZED (
+      SELECT a.address, COALESCE(m.transactions, 0)::int AS transactions
+      FROM member_addresses a LEFT JOIN member_activity m USING(address)
+      WHERE a.address ~ '^0x[0-9a-f]{40}$'
+        AND a.address <> '0x0000000000000000000000000000000000000000'
     ), latest_price AS (
       SELECT eth_usd, degen_usd FROM "Price" ORDER BY id DESC LIMIT 1
     ), rates AS (
@@ -86,10 +103,8 @@ async function readAlbum(album: string): Promise<Snapshot> {
           ELSE COALESCE(SUM(usd) FILTER (WHERE in_progress AND NOT is_canceled), 0) END AS active
       FROM amounts
     ), participation AS MATERIALIZED (
-      SELECT b.id, b.chain_id, LOWER(p.user_address) AS address, p.amount::numeric AS amount
-      FROM "ParticipationsBounties" p
-      JOIN album_bounties b ON b.id = p.bounty_id AND b.chain_id = p.chain_id
-      WHERE NOT b.is_canceled
+      SELECT id, chain_id, address, amount FROM album_participants
+      WHERE NOT is_canceled
     ), participation_totals AS (
       SELECT id, chain_id, SUM(amount) AS total FROM participation GROUP BY id, chain_id
     ), funding AS (
