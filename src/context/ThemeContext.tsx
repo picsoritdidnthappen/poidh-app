@@ -7,12 +7,14 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import Snowfall from '@/components/global/Snowfall';
 
-type Theme = 'light' | 'dark' | 'cyber';
+type Theme = 'light' | 'dark' | 'cyber' | 'xmas';
 
 function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle('dark', theme !== 'light');
   document.documentElement.classList.toggle('cyber', theme === 'cyber');
+  document.documentElement.classList.toggle('xmas', theme === 'xmas');
 }
 
 interface ThemeContextType {
@@ -38,7 +40,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
 
     const initial: Theme =
-      stored === 'light' || stored === 'dark' || stored === 'cyber'
+      stored === 'light' ||
+      stored === 'dark' ||
+      stored === 'cyber' ||
+      stored === 'xmas'
         ? stored
         : window.matchMedia('(prefers-color-scheme: dark)').matches
           ? 'dark'
@@ -50,7 +55,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const toggleTheme = () => {
     const next: Theme =
-      theme === 'light' ? 'dark' : theme === 'dark' ? 'cyber' : 'light';
+      theme === 'light'
+        ? 'dark'
+        : theme === 'dark'
+          ? 'cyber'
+          : theme === 'cyber'
+            ? 'xmas'
+            : 'light';
     applyTheme(next);
     setTheme(next);
     try {
@@ -62,6 +73,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   return (
     <ThemeContext.Provider value={{ theme, toggleTheme }}>
+      {theme === 'xmas' && <Snowfall />}
       {children}
     </ThemeContext.Provider>
   );
