@@ -1,6 +1,6 @@
 export default function Logo() {
   return (
-    <div className='w-[100px]'>
+    <div className='w-[100px] poidh-season-logo'>
       <svg
         className='w-full'
         viewBox='0 0 100 38'

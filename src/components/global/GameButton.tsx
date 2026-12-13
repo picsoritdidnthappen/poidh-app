@@ -1,6 +1,7 @@
 'use client';
 
 import { useId } from 'react';
+import Image from 'next/image';
 import { useTheme } from '@/context/ThemeContext';
 
 export default function GameButton({
@@ -12,6 +13,8 @@ export default function GameButton({
   const isCyber = theme === 'cyber';
   const normalId = useId();
   const pressedId = useId();
+
+  if (theme === 'christmas') return <ChristmasGift />;
 
   return (
     <div className='flex justify-center items-center'>
@@ -1210,6 +1213,8 @@ export function PlainGameButton({
   const isCyber = theme === 'cyber';
   const normalId = useId();
 
+  if (theme === 'christmas') return <ChristmasGift />;
+
   return (
     <div className='flex justify-center items-center'>
       <svg
@@ -1616,5 +1621,13 @@ export function PlainGameButton({
         </defs>
       </svg>
     </div>
+  );
+}
+
+function ChristmasGift() {
+  return (
+    <span className='christmas-gift' aria-hidden='true'>
+      <Image src='/christmas/gift.svg' alt='' width={125} height={125} unoptimized />
+    </span>
   );
 }

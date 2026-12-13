@@ -116,11 +116,12 @@ export default function RootLayout({
               try {
                 t = localStorage.getItem('theme');
               } catch(e) {}
-              if(t !== 'light' && t !== 'dark' && t !== 'cyber') {
+              if(t !== 'light' && t !== 'dark' && t !== 'cyber' && t !== 'christmas') {
                 t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
               }
-              document.documentElement.classList.toggle('dark', t === 'dark' || t === 'cyber');
+              document.documentElement.classList.toggle('dark', t === 'dark' || t === 'cyber' || t === 'christmas');
               document.documentElement.classList.toggle('cyber', t === 'cyber');
+              document.documentElement.classList.toggle('christmas', t === 'christmas');
             })();`,
           }}
         />

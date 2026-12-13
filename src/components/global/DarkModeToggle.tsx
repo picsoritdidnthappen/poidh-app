@@ -1,5 +1,6 @@
 'use client';
 
+import { Snowflake } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 
 function SunIcon({ size = 24 }: { size?: number }) {
@@ -46,7 +47,7 @@ export default function DarkModeToggle() {
   const { theme, toggleTheme } = useTheme();
 
   const nextTheme =
-    theme === 'light' ? 'night' : theme === 'dark' ? 'cyber' : 'day';
+    theme === 'light' ? 'night' : theme === 'dark' ? 'cyber' : theme === 'cyber' ? 'christmas' : 'day';
   const label = `switch to ${nextTheme} mode`;
 
   return (
@@ -63,6 +64,8 @@ export default function DarkModeToggle() {
         <span aria-hidden='true' className='font-mono text-lg'>
           &gt;_
         </span>
+      ) : theme === 'cyber' ? (
+        <Snowflake size={24} strokeWidth={1.5} />
       ) : (
         <SunIcon />
       )}
