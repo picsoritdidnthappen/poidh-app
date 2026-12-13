@@ -8,11 +8,12 @@ import {
   type ReactNode,
 } from 'react';
 
-type Theme = 'light' | 'dark' | 'cyber';
+type Theme = 'light' | 'dark' | 'cyber' | 'christmas';
 
 function applyTheme(theme: Theme) {
   document.documentElement.classList.toggle('dark', theme !== 'light');
   document.documentElement.classList.toggle('cyber', theme === 'cyber');
+  document.documentElement.classList.toggle('christmas', theme === 'christmas');
 }
 
 interface ThemeContextType {
@@ -38,7 +39,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
 
     const initial: Theme =
-      stored === 'light' || stored === 'dark' || stored === 'cyber'
+      stored === 'light' ||
+      stored === 'dark' ||
+      stored === 'cyber' ||
+      stored === 'christmas'
         ? stored
         : window.matchMedia('(prefers-color-scheme: dark)').matches
           ? 'dark'
@@ -50,7 +54,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const toggleTheme = () => {
     const next: Theme =
-      theme === 'light' ? 'dark' : theme === 'dark' ? 'cyber' : 'light';
+      theme === 'light'
+        ? 'dark'
+        : theme === 'dark'
+          ? 'cyber'
+          : theme === 'cyber'
+            ? 'christmas'
+            : 'light';
     applyTheme(next);
     setTheme(next);
     try {

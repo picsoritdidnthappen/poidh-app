@@ -2,6 +2,7 @@
 
 import { useId } from 'react';
 import { useTheme } from '@/context/ThemeContext';
+import GiftButton from '@/components/global/GiftButton';
 
 export default function GameButton({
   hideShadow: hideGradient = false,
@@ -16,7 +17,7 @@ export default function GameButton({
   return (
     <div className='flex justify-center items-center'>
       <svg
-        className='normal'
+        className='normal joystick'
         width='125'
         height='125'
         viewBox='0 0 157 157'
@@ -420,7 +421,7 @@ export default function GameButton({
       </svg>
 
       <svg
-        className='press'
+        className='press joystick'
         width='125'
         height='125'
         viewBox='0 0 157 157'
@@ -1197,6 +1198,8 @@ export default function GameButton({
           </linearGradient>
         </defs>
       </svg>
+
+      <GiftButton hideShadow={hideGradient} />
     </div>
   );
 }
@@ -1213,7 +1216,7 @@ export function PlainGameButton({
   return (
     <div className='flex justify-center items-center'>
       <svg
-        className='normal'
+        className='normal joystick'
         width='125'
         height='125'
         viewBox='0 0 157 157'
@@ -1615,6 +1618,8 @@ export function PlainGameButton({
           </linearGradient>
         </defs>
       </svg>
+
+      <GiftButton hideShadow={hideGradient} pressable={false} />
     </div>
   );
 }
