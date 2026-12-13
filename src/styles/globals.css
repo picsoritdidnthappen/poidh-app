@@ -1090,3 +1090,70 @@ html.christmas .button:active .christmas-gift {
     transform: none;
   }
 }
+
+/* A second, slow-moving snow plane and specular glass lighting. */
+html.christmas body::after {
+  content: '';
+  position: fixed;
+  inset: -560px 0 0;
+  z-index: 1;
+  pointer-events: none;
+  background-image: url('/christmas/snow.svg');
+  background-size: 560px 560px;
+  opacity: 0.23;
+  animation: holiday-snow-near 42s linear infinite;
+}
+@keyframes holiday-snow-near {
+  from {
+    transform: translate3d(-25px, 0, 0);
+  }
+  to {
+    transform: translate3d(25px, 560px, 0);
+  }
+}
+html.christmas {
+  --holiday-glass: linear-gradient(
+      148deg,
+      rgba(222, 255, 235, 0.12),
+      transparent 27%
+    ),
+    linear-gradient(
+      135deg,
+      rgba(72, 151, 111, 0.4),
+      rgba(8, 42, 33, 0.83) 63%,
+      rgba(105, 19, 36, 0.3)
+    );
+  --holiday-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.27),
+    inset 0 -1px 0 rgba(204, 255, 223, 0.09), 0 9px 32px rgba(0, 12, 8, 0.34);
+}
+html.christmas
+  :is(.bg-whiteblue, .bg-blur, .bg-blur-white, .borderBox, .feed-comment-body) {
+  -webkit-backdrop-filter: blur(18px) saturate(155%);
+  backdrop-filter: blur(18px) saturate(155%);
+}
+html.christmas .christmas-gift img {
+  transform-origin: 50% 65%;
+  transition: transform 0.24s cubic-bezier(0.2, 0.8, 0.25, 1.5);
+}
+html.christmas .button:hover .christmas-gift img {
+  transform: translateY(-3px) rotate(3deg);
+}
+html.christmas .button:active .christmas-gift img {
+  transform: translateY(3px) scale(0.91);
+}
+html.christmas ::selection {
+  background: #a32641;
+  color: #fff9e7;
+}
+@media (prefers-reduced-motion: reduce) {
+  html.christmas body::after {
+    animation: none;
+  }
+  html.christmas .christmas-gift img {
+    transition: none;
+  }
+  html.christmas .button:hover .christmas-gift img,
+  html.christmas .button:active .christmas-gift img {
+    transform: none;
+  }
+}
