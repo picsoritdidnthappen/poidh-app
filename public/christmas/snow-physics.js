@@ -13,7 +13,7 @@
     ledges = [],
     pointer = null,
     active = false;
-  const selector = '.borderBox,.feed-comment-body,.bg-whiteblue,.panel';
+  const selector = '.borderBox,.feed-comment-body,.panel';
   const rand = (a, b) => a + Math.random() * (b - a);
   function spawn(x = rand(0, w), y = -12, fall = false) {
     if (flakes.length >= 180) return;
@@ -58,17 +58,22 @@
         )
       )
         continue;
-      const n = Math.max(4, Math.ceil(r.width / 9));
+      const radius = Math.min(
+        r.width / 4,
+        parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0
+      );
+      const n = Math.max(4, Math.ceil((r.width - radius * 2) / 7));
       let l = old.get(el);
       if (!l || l.snow.length !== n) l = { el, snow: new Float32Array(n) };
       Object.assign(l, {
-        x: r.left,
-        y: r.top,
-        width: r.width,
-        step: r.width / n,
+        x: r.left + radius,
+        y: r.top - 0.5,
+        width: r.width - radius * 2,
+        step: (r.width - radius * 2) / n,
       });
       ledges.push(l);
     }
+    ledges.sort((a, b) => a.y - b.y);
   }
   function brush(e) {
     pointer = { x: e.clientX, y: e.clientY, t: performance.now() };
@@ -85,12 +90,17 @@
     const dt = Math.min(0.04, (now - last) / 1000 || 0.016);
     last = now;
     ctx.clearRect(0, 0, w, h);
-    if (now - scan > 180) {
+    if (now - scan > 32) {
       measure();
       scan = now;
     }
     const target = w < 650 ? 70 : 120;
-    if (flakes.length < target && Math.random() < dt * 35) spawn();
+    if (flakes.length < target && Math.random() < dt * 45) {
+      const l = ledges[Math.floor(Math.random() * ledges.length)];
+      if (l && l.y > 30 && Math.random() < 0.55)
+        spawn(rand(l.x, l.x + l.width), Math.max(-12, l.y - rand(65, 180)));
+      else spawn();
+    }
     for (const l of ledges) {
       for (let i = 0; i < l.snow.length; i++) {
         let depth = l.snow[i];
@@ -111,14 +121,18 @@
         }
       }
       ctx.beginPath();
-      ctx.moveTo(l.x, l.y + 1);
+      ctx.moveTo(l.x, l.y);
       for (let i = 0; i < l.snow.length; i++) {
         const x = l.x + (i + 0.5) * l.step;
-        ctx.lineTo(x, l.y - Math.min(10, l.snow[i]));
+        const y = l.y - Math.min(14, l.snow[i]);
+        const nextX = x + l.step / 2;
+        const nextY =
+          l.y - Math.min(14, (l.snow[i] + (l.snow[i + 1] || 0)) / 2);
+        ctx.quadraticCurveTo(x, y, nextX, nextY);
       }
-      ctx.lineTo(l.x + l.width, l.y + 1);
+      ctx.lineTo(l.x + l.width, l.y);
       ctx.closePath();
-      const g = ctx.createLinearGradient(0, l.y - 10, 0, l.y + 2);
+      const g = ctx.createLinearGradient(0, l.y - 14, 0, l.y);
       g.addColorStop(0, 'rgba(255,255,255,.95)');
       g.addColorStop(0.65, 'rgba(212,239,255,.85)');
       g.addColorStop(1, 'rgba(130,187,204,.35)');
@@ -148,8 +162,8 @@
           Math.max(0, Math.floor((f.x - l.x) / l.step))
         );
         const top = l.y - l.snow[j];
-        if (py <= top && f.y >= top && (!f.fall || f.age > 0.18)) {
-          l.snow[j] = Math.min(11, l.snow[j] + f.r * 0.65);
+        if (py + f.r <= top && f.y + f.r >= top && (!f.fall || f.age > 0.18)) {
+          l.snow[j] = Math.min(15, l.snow[j] + f.r * 1.2);
           landed = true;
           break;
         }
@@ -205,7 +219,7 @@
     canvas = document.createElement('canvas');
     canvas.setAttribute('aria-hidden', 'true');
     canvas.style.cssText =
-      'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:35;';
+      'position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:2147483000;';
     document.body.append(canvas);
     ctx = canvas.getContext('2d');
     if (!ctx) {
@@ -214,7 +228,8 @@
     }
     root.classList.add('holiday-physics');
     resize();
-    for (let i = 0; i < 45; i++) spawn(rand(0, w), rand(-h * 0.3, h));
+    measure();
+    for (let i = 0; i < 45; i++) spawn(rand(0, w), rand(-h * 0.3, 0));
     last = performance.now();
     raf = requestAnimationFrame(frame);
   }

@@ -1234,3 +1234,6 @@ html.christmas
 html.christmas.holiday-physics body::after {
   display: none;
 }
+html.christmas.holiday-physics body::before {
+  display: none;
+}
