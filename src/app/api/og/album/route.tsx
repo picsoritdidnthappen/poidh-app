@@ -1,424 +1,444 @@
-import { ImageResponse } from '@vercel/og';
+import { ImageResponse } from 'next/server';
+import { BlockList, isIP } from 'node:net';
+import { lookup } from 'node:dns/promises';
+import { request as httpsRequest } from 'node:https';
+import { checkServerIdentity } from 'node:tls';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
 
-export const runtime = 'edge';
+export const runtime = 'nodejs';
+export const dynamic = 'force-dynamic';
 
-type AlbumInfoResponse = {
-  album?: string;
-  totalRewardsPaidUsd?: number | string;
-  totalPaidUsd?: number | string;
-  memberCount?: number;
-  members?: number;
-  memberPfps?: string[];
-  communityPfps?: string[];
-};
+const BRAND_BG = 'linear-gradient(to bottom, #2a81d5, #70aae2, #6fa9e1, #2a81d5)';
+const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://poidh.xyz').replace(/\/$/, '');
+const LOGO = 'https://poidh.xyz/Logo_poidh.svg';
+const MIN_PAID_WEI = BigInt('10000000000000000'); // 0.01 ETH, not DEGEN
+const FETCH_TIMEOUT_MS = 5000;
+const MAX_AVATAR_BYTES = 2 * 1024 * 1024;
+const MAX_AVATARS = 12;
+const MIN_AVATARS = 3;
+const MAX_AVATAR_CANDIDATES = 25;
+const AVATAR_BATCH_SIZE = 10;
+const CACHE_CONTROL = 'public, max-age=0, s-maxage=600, stale-while-revalidate=600';
+const RETRY_CACHE = 'public, max-age=0, s-maxage=60';
+let fontPromise: Promise<ArrayBuffer> | null = null;
 
-const OG_WIDTH = 1200;
-const OG_HEIGHT = 630;
-const CARD_WIDTH = 600;
-const CARD_HEIGHT = 400;
-
-const OG_CONTENT_HEIGHT = 520;
-const OG_FOOTER_HEIGHT = 110;
-
-const CARD_CONTENT_HEIGHT = 320;
-const CARD_FOOTER_HEIGHT = 80;
-
-const MIN_PFPS_TO_RENDER = 3;
-const MIN_TOTAL_PAID_USD = 0.01;
-
-export async function GET(request: Request) {
-  const url = new URL(request.url);
-  const params = url.searchParams;
-
-  const album = params.get('album');
-  const imageFormat = params.get('imageFormat') || 'og';
-
-  if (!album) {
-    return new Response('Missing or invalid parameters', { status: 400 });
+function loadFont(): Promise<ArrayBuffer> {
+  if (!fontPromise) {
+    fontPromise = readFile(join(process.cwd(), 'public', 'fonts', 'GeistMono-Bold.ttf'))
+      .then((data) => Uint8Array.from(data).buffer as ArrayBuffer)
+      .catch((error) => { fontPromise = null; throw error; });
   }
-
-  const isOg = imageFormat === 'og';
-  const width = isOg ? OG_WIDTH : CARD_WIDTH;
-  const height = isOg ? OG_HEIGHT : CARD_HEIGHT;
-  const contentHeight = isOg ? OG_CONTENT_HEIGHT : CARD_CONTENT_HEIGHT;
-  const footerHeight = isOg ? OG_FOOTER_HEIGHT : CARD_FOOTER_HEIGHT;
-
-  const fontData = await loadFont();
-  const albumInfo = await fetchAlbumInfo(url, album);
-
-  const totalRewardsPaidUsd = Number(
-    albumInfo.totalRewardsPaidUsd ?? albumInfo.totalPaidUsd ?? 0
-  );
-
-  const memberPfps = dedupeValidUrls(
-    Array.isArray(albumInfo.memberPfps)
-      ? albumInfo.memberPfps
-      : Array.isArray(albumInfo.communityPfps)
-        ? albumInfo.communityPfps
-        : []
-  );
-
-  const shouldFallback =
-    !Number.isFinite(totalRewardsPaidUsd) ||
-    totalRewardsPaidUsd < MIN_TOTAL_PAID_USD ||
-    memberPfps.length < MIN_PFPS_TO_RENDER;
-
-  if (shouldFallback) {
-    return new ImageResponse(renderFallback(album, isOg), {
-      width,
-      height,
-      fonts: [
-        {
-          name: 'GeistMono',
-          data: fontData,
-          style: 'normal',
-          weight: 700,
-        },
-      ],
-    });
-  }
-
-  const gridColumns = 4;
-  const gridRows = 3;
-  const gridCellCount = gridColumns * gridRows;
-
-  const tiledPfps = Array.from({ length: gridCellCount }, (_, i) => {
-    return memberPfps[i % memberPfps.length];
-  });
-
-  const titleFontSize = getAlbumTitleSize(album, isOg);
-
-  return new ImageResponse(
-    (
-      <div
-        style={{
-          width: '100%',
-          height: '100%',
-          display: 'flex',
-          flexDirection: 'column',
-          background: '#e5e7eb',
-          color: 'white',
-          fontFamily: '"GeistMono", sans-serif',
-        }}
-      >
-        <div
-          style={{
-            width: '100%',
-            height: contentHeight,
-            display: 'flex',
-            background:
-              'linear-gradient(to bottom, #2a81d5, #70aae2, #6fa9e1, #2a81d5)',
-          }}
-        >
-          <div
-            style={{
-              width: isOg ? 430 : 225,
-              height: '100%',
-              display: 'flex',
-              flexDirection: 'column',
-              justifyContent: 'space-between',
-              padding: isOg ? '72px 28px 36px 48px' : '48px 20px 24px 28px',
-              boxSizing: 'border-box',
-            }}
-          >
-            <div
-              style={{
-                display: 'flex',
-                flexDirection: 'column',
-                marginTop: isOg ? 8 : 6,
-              }}
-            >
-              <div
-                style={{
-                  fontSize: titleFontSize,
-                  fontWeight: 700,
-                  lineHeight: 1.04,
-                  letterSpacing: 0.3,
-                  whiteSpace: 'pre-wrap',
-                  wordBreak: 'break-word',
-                  maxWidth: '100%',
-                }}
-              >
-                {album.toLowerCase()}
-              </div>
-
-              <div
-                style={{
-                  marginTop: isOg ? 12 : 10,
-                  fontSize: isOg ? 22 : 16,
-                  opacity: 0.95,
-                }}
-              >
-                a poidh album
-              </div>
-
-              <div
-                style={{
-                  display: 'flex',
-                  flexDirection: 'column',
-                  marginTop: isOg ? 132 : 72,
-                }}
-              >
-                <div
-                  style={{
-                    fontSize: isOg ? 24 : 16,
-                    opacity: 0.96,
-                  }}
-                >
-                  total rewards paid
-                </div>
-
-                <div
-                  style={{
-                    marginTop: isOg ? 8 : 6,
-                    fontSize: isOg ? 64 : 40,
-                    fontWeight: 700,
-                    lineHeight: 1,
-                    letterSpacing: 0.3,
-                  }}
-                >
-                  {formatUsd(totalRewardsPaidUsd)}
-                </div>
-              </div>
-            </div>
-
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'flex-end',
-              }}
-            >
-              <img
-                src='https://poidh.xyz/Logo_poidh.svg'
-                width={isOg ? 186 : 116}
-                alt='poidh logo'
-              />
-            </div>
-          </div>
-
-          <div
-            style={{
-              flex: 1,
-              height: '100%',
-              display: 'grid',
-              gridTemplateColumns: `repeat(${gridColumns}, 1fr)`,
-              gridTemplateRows: `repeat(${gridRows}, 1fr)`,
-              gap: 0,
-              overflow: 'hidden',
-              margin: 0,
-              padding: 0,
-            }}
-          >
-            {tiledPfps.map((src, i) => (
-              <div
-                key={`${src}-${i}`}
-                style={{
-                  width: '100%',
-                  height: '100%',
-                  display: 'flex',
-                  overflow: 'hidden',
-                  margin: 0,
-                  padding: 0,
-                  backgroundColor: '#9ca3af',
-                }}
-              >
-                <img
-                  src={src}
-                  alt={`community member ${i + 1}`}
-                  style={{
-                    width: '100%',
-                    height: '100%',
-                    objectFit: 'cover',
-                    margin: 0,
-                    padding: 0,
-                  }}
-                />
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div
-          style={{
-            width: '100%',
-            height: footerHeight,
-            display: 'flex',
-            flexDirection: 'column',
-            justifyContent: 'center',
-            background: '#e5e7eb',
-            color: '#111111',
-            padding: isOg ? '18px 42px' : '14px 24px',
-            boxSizing: 'border-box',
-          }}
-        >
-          <div
-            style={{
-              fontSize: isOg ? 28 : 18,
-              color: '#6b7280',
-              lineHeight: 1,
-            }}
-          >
-            {url.host.toUpperCase()}
-          </div>
-
-          <div
-            style={{
-              marginTop: isOg ? 14 : 10,
-              fontSize: isOg ? 34 : 24,
-              fontWeight: 700,
-              lineHeight: 1.05,
-              color: '#111111',
-            }}
-          >
-            {album.toLowerCase()} bounties on poidh
-          </div>
-        </div>
-      </div>
-    ),
-    {
-      width,
-      height,
-      fonts: [
-        {
-          name: 'GeistMono',
-          data: fontData,
-          style: 'normal',
-          weight: 700,
-        },
-      ],
-    }
-  );
+  return fontPromise;
 }
 
-function renderFallback(album: string, isOg: boolean) {
-  return (
-    <div
-      style={{
-        height: '100%',
-        width: '100%',
-        display: 'flex',
-        flexDirection: 'column',
-        justifyContent: 'center',
-        alignItems: 'center',
-        position: 'relative',
-        background:
-          'linear-gradient(to bottom, #2a81d5, #70aae2, #6fa9e1, #2a81d5)',
-        padding: isOg ? '42px' : '24px',
-        color: 'white',
-        fontFamily: '"GeistMono", sans-serif',
-      }}
-    >
-      <div
-        style={{
-          position: 'absolute',
-          left: 0,
-          right: 0,
-          top: 0,
-          bottom: 0,
-          display: 'flex',
-          justifyContent: 'center',
-          alignItems: 'center',
-          padding: '0 24px',
-        }}
-      >
-        <h2
-          style={{
-            fontSize: isOg ? 76 : 48,
-            fontWeight: 700,
-            letterSpacing: 0.6,
-            textAlign: 'center',
-            maxWidth: '90%',
-            overflow: 'hidden',
-            textOverflow: 'ellipsis',
-            whiteSpace: 'nowrap',
-          }}
-        >
-          {album.toLowerCase()}
-        </h2>
-      </div>
+// Claim images may be hosted externally. Reject obvious local/internal URLs,
+// credentials, non-HTTPS schemes, IP literals, and redirects before fetching.
+function publicHttpsUrl(value: string): string | null {
+  const trimmed = value.trim();
+  const input = trimmed;
 
-      <div
-        style={{
-          display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'center',
-          marginTop: isOg ? 298 : 208,
-        }}
-      >
-        <img
-          src='https://poidh.xyz/Logo_poidh.svg'
-          width={isOg ? 186 : 116}
-          alt='poidh logo'
-        />
+  try {
+    const url = new URL(input);
+    const hostname = url.hostname.toLowerCase().replace(/\.$/, '');
+    if (
+      url.protocol !== 'https:' ||
+      (url.port && url.port !== '443') ||
+      url.username ||
+      url.password ||
+      !hostname.includes('.') ||
+      isIP(hostname.replace(/^\[|\]$/g, '')) !== 0 ||
+      hostname === 'localhost' ||
+      hostname.endsWith('.localhost') ||
+      hostname.endsWith('.local') ||
+      hostname.endsWith('.internal')
+    ) {
+      return null;
+    }
+    url.hostname = hostname;
+    url.hash = '';
+    return url.toString();
+  } catch {
+    return null;
+  }
+}
+
+// Deny non-public and special-use IPv4 ranges, including carrier-grade NAT,
+// link-local/cloud metadata, loopback, documentation and multicast space.
+const blockedAddresses = new BlockList();
+const blockedV4: Array<[string, number]> = [
+  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10],
+  ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
+  ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24],
+  ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24],
+  ['203.0.113.0', 24], ['224.0.0.0', 3],
+];
+for (const [address, prefix] of blockedV4) {
+  blockedAddresses.addSubnet(address, prefix, 'ipv4');
+}
+
+// Only globally routed IPv6 unicast is eligible; exclude special-purpose
+// allocations and transition mechanisms inside that range as well.
+const globalV6 = new BlockList();
+globalV6.addSubnet('2000::', 3, 'ipv6');
+const blockedV6: Array<[string, number]> = [
+  ['2001::', 23], ['2001:db8::', 32], ['2002::', 16], ['3fff::', 20],
+];
+for (const [address, prefix] of blockedV6) {
+  blockedAddresses.addSubnet(address, prefix, 'ipv6');
+}
+
+function isPublicAddress(address: string): boolean {
+  const family = isIP(address);
+  if (family === 4) return !blockedAddresses.check(address, 'ipv4');
+  if (family === 6) {
+    return globalV6.check(address, 'ipv6') &&
+      !blockedAddresses.check(address, 'ipv6');
+  }
+  return false;
+}
+
+type BoundedImageResponse = { bytes: Buffer; contentType: string };
+
+async function fetchBounded(rawUrl: string, maxBytes: number, context: string): Promise<BoundedImageResponse | null> {
+  const safeUrl = publicHttpsUrl(rawUrl);
+  if (!safeUrl) {
+    console.warn('Album OG avatar rejected', { context, reason: 'unsafe URL' });
+    return null;
+  }
+  const url = new URL(safeUrl);
+  const warn = (reason: string, details: Record<string, unknown> = {}) =>
+    console.warn('Album OG avatar rejected', { context, host: url.hostname, reason, ...details });
+
+  // One deadline for DNS, TLS and the entire response body.
+  const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
+  return new Promise((resolve) => {
+    const finish = (result: BoundedImageResponse | null) => {
+      signal.removeEventListener('abort', onAbort);
+      resolve(result);
+    };
+    const onAbort = () => { warn('download deadline exceeded'); finish(null); };
+    signal.addEventListener('abort', onAbort, { once: true });
+
+    void (async () => {
+      try {
+        const addresses = await lookup(url.hostname, { all: true, verbatim: true });
+        if (signal.aborted || !addresses.length ||
+            addresses.some(({ address }) => !isPublicAddress(address))) {
+          if (!signal.aborted) warn('DNS returned no eligible public addresses');
+          finish(null);
+          return;
+        }
+
+        // Connect to the already-validated IP, never resolve the hostname a
+        // second time. Keep the original hostname for SNI, Host and TLS checks.
+        // Prefer IPv4 when available for hosting environments without IPv6 egress.
+        const target = addresses.find(({ family }) => family === 4) ?? addresses[0];
+        const req = httpsRequest({
+          hostname: target.address,
+          family: target.family,
+          port: 443,
+          path: url.pathname + url.search,
+          method: 'GET',
+          agent: false,
+          servername: url.hostname,
+          rejectUnauthorized: true,
+          checkServerIdentity: (_hostname, cert) => checkServerIdentity(url.hostname, cert),
+          signal,
+          headers: {
+            Host: url.host,
+            Accept: 'image/png,image/jpeg,image/webp,image/gif',
+            'Accept-Encoding': 'identity',
+          },
+        }, (response) => {
+          response.on('error', () => finish(null));
+          response.on('aborted', () => finish(null));
+          response.on('close', () => {
+            if (!response.complete) finish(null);
+          });
+
+          // Native HTTPS does not follow redirects. Only accept a 2xx body.
+          const status = response.statusCode ?? 0;
+          const announcedLength = Number(response.headers['content-length']);
+          const encoding = response.headers['content-encoding'];
+          if (status < 200 || status >= 300 || announcedLength > maxBytes ||
+              (encoding && encoding.toLowerCase() !== 'identity')) {
+            warn('HTTP status, download size or content encoding rejected', { status, announcedLength, maxBytes, encoding });
+            finish(null);
+            response.destroy();
+            return;
+          }
+
+          const contentType = (response.headers['content-type'] ?? '').toLowerCase();
+          const limit = maxBytes;
+          if (announcedLength > limit) {
+            warn('announced body exceeds limit', { announcedLength, limit });
+            finish(null);
+            response.destroy();
+            return;
+          }
+          const chunks: Buffer[] = [];
+          let length = 0;
+          response.on('data', (chunk: Buffer) => {
+            length += chunk.length;
+            if (length > limit) {
+              warn('body exceeds limit', { limit });
+              finish(null);
+              response.destroy();
+              return;
+            }
+            chunks.push(chunk);
+          });
+          response.on('end', () => {
+            if (!response.complete || length > limit || signal.aborted) {
+              finish(null);
+              return;
+            }
+            finish({ bytes: Buffer.concat(chunks, length), contentType });
+          });
+        });
+        req.on('error', (error: NodeJS.ErrnoException) => {
+          if (!signal.aborted) warn('HTTPS request failed', { code: error.code ?? 'unknown' });
+          finish(null);
+        });
+        req.end();
+      } catch (error) {
+        if (!signal.aborted) warn('DNS or connection failed', { code: (error as NodeJS.ErrnoException)?.code ?? 'unknown' });
+        finish(null);
+      }
+    })();
+  });
+}
+
+function supportedMime(bytes: Buffer): string | null {
+  if (
+    bytes.length >= 8 &&
+    bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
+  ) return 'image/png';
+  if (bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) {
+    return 'image/jpeg';
+  }
+  if (
+    bytes.length >= 12 &&
+    bytes.toString('ascii', 0, 4) === 'RIFF' &&
+    bytes.toString('ascii', 8, 12) === 'WEBP'
+  ) return 'image/webp';
+  if (bytes.length >= 6 && ['GIF87a', 'GIF89a'].includes(bytes.toString('ascii', 0, 6))) {
+    return 'image/gif';
+  }
+  return null;
+}
+
+
+async function loadAvatar(url: string, context: string): Promise<string | null> {
+  try {
+    const response = await fetchBounded(url, MAX_AVATAR_BYTES, context);
+    if (!response || !supportedMime(response.bytes)) return null;
+    const { default: sharp } = await import('sharp');
+    const png = await sharp(response.bytes, { animated: false, limitInputPixels: 4_000_000 })
+      .timeout({ seconds: 3 }).rotate().resize(384, 384, { fit: 'cover', position: 'centre' })
+      .png().toBuffer();
+    return `data:image/png;base64,${png.toString('base64')}`;
+  } catch (error) {
+    console.warn('Album OG avatar preprocessing failed', { context, error });
+    return null;
+  }
+}
+
+type Overview = {
+  stats: { totalRewardsPaid: number | null; totalRewardsPaidWei: string; bounties: number; completed: number; claims: number; transactions: number; members: number };
+  members: { address: string; pfpUrl: string | null; transactions: number }[];
+  ogMembers?: { address: string; pfpUrl: string | null }[];
+};
+
+async function getOverview(album: string): Promise<Overview> {
+  // Use the existing canonical cached endpoint, not independent DB queries.
+  // Never derive the internal service origin from request headers.
+  const url = new URL('/api/album-info', APP_URL);
+  url.searchParams.set('album', album);
+  const response = await fetch(url, { redirect: 'error', signal: AbortSignal.timeout(8000), next: { revalidate: 600 } });
+  if (!response.ok) throw new Error(`Album info returned ${response.status}`);
+  const data = await response.json() as Overview;
+  if (!data?.stats || !Array.isArray(data.members) ||
+      typeof data.stats.totalRewardsPaidWei !== 'string' || !/^\d+$/.test(data.stats.totalRewardsPaidWei) ||
+      !['bounties', 'completed', 'claims', 'transactions', 'members'].every((key) => {
+        const n = data.stats[key as 'bounties' | 'completed' | 'claims' | 'transactions' | 'members'];
+        return Number.isSafeInteger(n) && n >= 0;
+      })) throw new Error('Invalid or outdated album info');
+  return data;
+}
+
+function paidLabel(stats: Overview['stats']): string {
+  if (typeof stats.totalRewardsPaid === 'number' && Number.isFinite(stats.totalRewardsPaid) && stats.totalRewardsPaid >= 0) {
+    return stats.totalRewardsPaid.toLocaleString('en-US', { style: 'currency', currency: 'USD' });
+  }
+  // Price data can be absent. Explicitly label the ETH-only fallback.
+  const wei = BigInt(stats.totalRewardsPaidWei);
+  const weiPerEth = BigInt('1000000000000000000');
+  const whole = wei / weiPerEth;
+  const fraction = (wei % weiPerEth).toString().padStart(18, '0').slice(0, 4).replace(/0+$/, '');
+  return `${whole}${fraction ? '.' + fraction : ''} eth`;
+}
+
+function SimpleCard({ album, isOg }: { album: string; isOg: boolean }) {
+  return (
+    <div style={{ height: '100%', width: '100%', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', position: 'relative', background: BRAND_BG, padding: isOg ? '42px' : '24px', color: 'white', fontFamily: 'GeistMono' }}>
+      <div style={{ position: 'absolute', left: 0, right: 0, top: 0, bottom: 0, display: 'flex', justifyContent: 'center', alignItems: 'center', padding: '0 24px' }}>
+        <h2 style={{ fontSize: isOg ? 76 : 48, fontWeight: 700, letterSpacing: 0.6, textAlign: 'center', maxWidth: '90%', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{album}</h2>
+      </div>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', marginTop: isOg ? 298 : 208 }}>
+        <img src={LOGO} width={isOg ? 186 : 116} alt='POIDH Logo' />
       </div>
     </div>
   );
 }
 
-async function fetchAlbumInfo(
-  requestUrl: URL,
-  album: string
-): Promise<AlbumInfoResponse> {
-  try {
-    const infoUrl = new URL('/api/og/album-info', requestUrl.origin);
-    infoUrl.searchParams.set('album', album);
-
-    const response = await fetch(infoUrl.toString(), {
-      cache: 'no-store',
-    });
-
-    if (!response.ok) {
-      return {};
-    }
-
-    return (await response.json()) as AlbumInfoResponse;
-  } catch {
-    return {};
-  }
+// At 1200 x 630, a 4 x 3 grid occupies exactly 840 x 630:
+// twelve 210px squares. The preview has a different aspect ratio.
+function getMosaicDimensions(isOg: boolean) {
+  return isOg
+    ? { width: 840, height: 630, leftWidth: 360 }
+    : { width: 396, height: 400, leftWidth: 204 };
 }
 
-function dedupeValidUrls(urls: string[]) {
-  const seen = new Set<string>();
-
-  return urls
-    .map((url) => String(url || '').trim())
-    .filter((url) => /^https?:\/\//i.test(url))
-    .filter((url) => {
-      if (seen.has(url)) return false;
-      seen.add(url);
-      return true;
-    });
+// Use only real, distinct ranked member images. Prefer complete rows over
+// repeating members or leaving holes. For smaller groups and the narrower
+// preview format, equal rectangular crops fill the entire panel.
+function getMosaicTiles(count: number, isOg: boolean) {
+  const { width, height } = getMosaicDimensions(isOg);
+  const [columns, rows] = count >= 12 ? [4, 3]
+    : count >= 9 ? [3, 3]
+    : count >= 8 ? [4, 2]
+    : count >= 6 ? [3, 2]
+    : count >= 4 ? [2, 2]
+    : count === 3 ? [3, 1]
+    : [0, 0];
+  if (!columns || count > MAX_AVATARS) throw new Error('Invalid album mosaic avatar count');
+  return Array.from({ length: columns * rows }, (_, i) => {
+    const col = i % columns;
+    const row = Math.floor(i / columns);
+    const left = Math.floor(col * width / columns);
+    const right = Math.floor((col + 1) * width / columns);
+    const top = Math.floor(row * height / rows);
+    const bottom = Math.floor((row + 1) * height / rows);
+    return { left, top, width: right - left, height: bottom - top };
+  });
 }
 
-function formatUsd(value: number) {
-  return new Intl.NumberFormat('en-US', {
-    style: 'currency',
-    currency: 'USD',
-    maximumFractionDigits: 2,
-    minimumFractionDigits: 2,
-  }).format(value);
+// Pre-crop using Sharp rather than depending on the OG renderer to support
+// object-fit. All inputs are PNGs already downloaded and sanitized above.
+async function buildMosaic(avatars: string[], isOg: boolean): Promise<string> {
+  const { default: sharp } = await import('sharp');
+  const { width, height } = getMosaicDimensions(isOg);
+  const tiles = getMosaicTiles(avatars.length, isOg);
+  const layers = await Promise.all(tiles.map(async (tile, i) => {
+    const src = avatars[i];
+    const bytes = Buffer.from(src.slice(src.indexOf(',') + 1), 'base64');
+    const input = await sharp(bytes, { limitInputPixels: 4_000_000 })
+      .timeout({ seconds: 3 })
+      .resize(tile.width, tile.height, { fit: 'cover', position: 'centre' })
+      .flatten({ background: '#163a55' })
+      .png().toBuffer();
+    return { input, left: tile.left, top: tile.top };
+  }));
+  const png = await sharp({ create: { width, height, channels: 4, background: { r: 0, g: 0, b: 0, alpha: 0 } } })
+    .timeout({ seconds: 3 }).composite(layers).png().toBuffer();
+  return `data:image/png;base64,${png.toString('base64')}`;
 }
 
-function getAlbumTitleSize(album: string, isOg: boolean) {
-  const length = album.length;
-
-  if (isOg) {
-    if (length <= 12) return 62;
-    if (length <= 18) return 56;
-    if (length <= 24) return 50;
-    return 44;
-  }
-
-  if (length <= 12) return 38;
-  if (length <= 18) return 34;
-  if (length <= 24) return 30;
-  return 26;
-}
-
-async function loadFont(): Promise<ArrayBuffer> {
-  const fontUrl = new URL(
-    '../../../../../public/fonts/GeistMono-Bold.ttf',
-    import.meta.url
+function RichCard({ album, isOg, stats, mosaic }: { album: string; isOg: boolean; stats: Overview['stats']; mosaic: string }) {
+  const { width: mosaicWidth, height, leftWidth } = getMosaicDimensions(isOg);
+  const paddingLeft = isOg ? 42 : 20;
+  const paddingRight = isOg ? 24 : 14;
+  const contentWidth = leftWidth - paddingLeft - paddingRight;
+  const paid = paidLabel(stats);
+  const fitFont = (value: string, max: number) =>
+    Math.min(max, Math.floor(contentWidth / Math.max(1, Array.from(value).length) / 0.66));
+  const nameMin = isOg ? 25 : 16;
+  const maxNameChars = Math.max(1, Math.floor(contentWidth / (nameMin * 0.66)));
+  const chars = Array.from(album);
+  const name = chars.length > maxNameChars ? chars.slice(0, maxNameChars - 1).join('') + '…' : album;
+  const rewardLabel = paid.endsWith(' eth') ? 'eth rewards paid' : 'total rewards paid';
+  return (
+    <div style={{ height: '100%', width: '100%', display: 'flex', alignItems: 'stretch', background: BRAND_BG, color: '#ffffff', fontFamily: 'GeistMono' }}>
+      <div style={{ display: 'flex', width: leftWidth, height, flexShrink: 0, flexDirection: 'column', justifyContent: 'space-between', alignItems: 'flex-start', padding: `${isOg ? 112 : 72}px ${paddingRight}px ${isOg ? 42 : 24}px ${paddingLeft}px` }}>
+        <div style={{ display: 'flex', flexDirection: 'column', width: contentWidth, alignItems: 'flex-start' }}>
+          <div style={{ display: 'flex', maxWidth: '100%', overflow: 'hidden', whiteSpace: 'nowrap', textOverflow: 'ellipsis', fontSize: Math.max(nameMin, fitFont(name, isOg ? 76 : 48)), lineHeight: 1.1, fontWeight: 700 }}>{name}</div>
+          <div style={{ display: 'flex', fontSize: fitFont('a poidh album', isOg ? 25 : 17), color: '#eaf4ff', marginTop: isOg ? 10 : 6, whiteSpace: 'nowrap' }}>a poidh album</div>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', width: contentWidth, alignItems: 'flex-start', marginTop: isOg ? 44 : 24 }}>
+          <div style={{ display: 'flex', fontSize: fitFont(rewardLabel, isOg ? 25 : 16), color: '#eaf4ff', whiteSpace: 'nowrap' }}>{rewardLabel}</div>
+          <div style={{ display: 'flex', fontSize: fitFont(paid, isOg ? 64 : 36), lineHeight: 1.1, marginTop: isOg ? 10 : 6, whiteSpace: 'nowrap' }}>{paid}</div>
+        </div>
+        <div style={{ display: 'flex', flexShrink: 0, justifyContent: 'flex-start', alignItems: 'center' }}><img src={LOGO} width={isOg ? 186 : 116} alt='POIDH Logo' /></div>
+      </div>
+      <img src={mosaic} alt='' width={mosaicWidth} height={height} style={{ flexShrink: 0 }} />
+    </div>
   );
-  return fetch(fontUrl).then((r) => r.arrayBuffer());
+}
+
+// The backend supplies a bounded list of cached PFPs in activity order.
+// Load in batches, stopping as soon as twelve successful images are available.
+// Promise.all preserves the rank order even if downloads finish out of order.
+async function loadAlbumAvatars(overview: Overview, album: string): Promise<{ avatars: string[]; hadFailures: boolean }> {
+  const pool = Array.isArray(overview.ogMembers) ? overview.ogMembers : overview.members;
+  const candidates = pool.filter((m) => typeof m?.address === 'string' && typeof m.pfpUrl === 'string' && m.pfpUrl.length > 0).slice(0, MAX_AVATAR_CANDIDATES);
+  if (candidates.length < MIN_AVATARS) return { avatars: [], hadFailures: false };
+  const avatars: string[] = [];
+  let hadFailures = false;
+  for (let start = 0; start < candidates.length && avatars.length < MAX_AVATARS; start += AVATAR_BATCH_SIZE) {
+    const batch = candidates.slice(start, start + AVATAR_BATCH_SIZE);
+    const loaded = await Promise.all(batch.map((m) => loadAvatar(m.pfpUrl!, `${album}:${m.address.slice(0, 6)}`)));
+    for (const image of loaded) {
+      if (image === null) hadFailures = true;
+      else if (avatars.length < MAX_AVATARS) avatars.push(image);
+    }
+  }
+  return { avatars, hadFailures };
+}
+
+export async function GET(request: Request) {
+  const params = new URL(request.url).searchParams;
+  const album = (params.get('album') ?? '').toLowerCase();
+  const format = params.get('imageFormat') ?? 'og';
+  if (!album || album.length > 128 || /[\x00-\x1f\x7f]/.test(album) || !['og', 'preview'].includes(format) ||
+      ['album', 'imageFormat'].some((key) => params.getAll(key).length > 1)) {
+    return new Response('Missing or invalid parameters', { status: 400, headers: { 'Cache-Control': 'no-store' } });
+  }
+  const isOg = format === 'og';
+  try {
+    const fontData = await loadFont();
+    const render = async (card: JSX.Element, cacheControl: string) => {
+      const image = new ImageResponse(card, { width: isOg ? 1200 : 600, height: isOg ? 630 : 400,
+        fonts: [{ name: 'GeistMono', data: fontData, style: 'normal', weight: 700 }] });
+      return new Response(await image.arrayBuffer(), { headers: { 'Content-Type': 'image/png', 'Cache-Control': cacheControl } });
+    };
+    let overview: Overview;
+    try { overview = await getOverview(album); }
+    catch (error) {
+      console.warn('Album OG stats unavailable; rendering simple card', { album, error });
+      return await render(<SimpleCard album={album} isOg={isOg} />, RETRY_CACHE);
+    }
+    const { stats } = overview;
+    if (stats.members < 3 || BigInt(stats.totalRewardsPaidWei) < MIN_PAID_WEI) {
+      return await render(<SimpleCard album={album} isOg={isOg} />, CACHE_CONTROL);
+    }
+    const { avatars, hadFailures } = await loadAlbumAvatars(overview, album);
+    // Missing or broken PFPs do not produce a sparse rich card. Keep the
+    // original single-word design when fewer than three images are usable.
+    const retry = !Array.isArray(overview.ogMembers) || (hadFailures && avatars.length < MAX_AVATARS);
+    if (avatars.length < MIN_AVATARS) {
+      return await render(<SimpleCard album={album} isOg={isOg} />, retry ? RETRY_CACHE : CACHE_CONTROL);
+    }
+    try {
+      const mosaic = await buildMosaic(avatars, isOg);
+      return await render(<RichCard album={album} isOg={isOg} stats={stats} mosaic={mosaic} />, retry ? RETRY_CACHE : CACHE_CONTROL);
+    } catch (error) {
+      console.warn('Album OG mosaic render failed; rendering simple card', { album, error });
+      return await render(<SimpleCard album={album} isOg={isOg} />, RETRY_CACHE);
+    }
+  } catch (error) {
+    console.error('Album OG generation failed', { album, error });
+    return new Response('Failed to generate album OG image', { status: 503, headers: { 'Cache-Control': 'no-store' } });
+  }
 }
