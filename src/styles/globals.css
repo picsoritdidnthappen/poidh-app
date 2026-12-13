@@ -968,6 +968,38 @@ html.christmas [class~='to-blue-600/70'] {
   --tw-gradient-to: rgb(31 130 80 / 0.75) var(--tw-gradient-to-position);
 }
 
+html.christmas [class~='bg-[#D1ECFF]/10'],
+html.christmas [class~='bg-[#D1ECFF]/20'],
+html.christmas [class~='hover:bg-[#D1ECFF]/10']:hover,
+html.christmas [class~='hover:bg-[#D1ECFF]/20']:hover {
+  background-color: rgb(255 255 255 / 0.12);
+}
+
+html.christmas [class~='border-[#D1ECFF]/10'],
+html.christmas [class~='border-[#D1ECFF]/40'],
+html.christmas [class~='hover:border-blue-400']:hover {
+  border-color: rgb(255 255 255 / 0.3);
+}
+
+html.christmas [class~='hover:from-blue-500/85']:hover {
+  --tw-gradient-from: rgb(214 40 57 / 0.9) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(214 40 57 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+html.christmas [class~='hover:to-blue-600/85']:hover {
+  --tw-gradient-to: rgb(31 130 80 / 0.9) var(--tw-gradient-to-position);
+}
+
+html.christmas [class~='hover:shadow-blue-500/20']:hover {
+  --tw-shadow-color: rgb(31 130 80 / 0.2);
+}
+
+html.christmas [class~='to-[#158ad6]/50'],
+html.christmas [class~='hover:to-[#158ad6]/60']:hover {
+  --tw-gradient-to: rgb(31 130 80 / 0.6) var(--tw-gradient-to-position);
+}
+
 html.christmas .poidh-funding-gradient {
   @apply from-poidhRed/60 to-[#1f8250]/70 hover:from-poidhRed/70 hover:to-[#1f8250]/80;
 }
