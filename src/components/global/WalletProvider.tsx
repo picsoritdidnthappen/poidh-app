@@ -36,6 +36,11 @@ export function WalletProvider({
                 accentColor: '#42d77b',
                 accentColorForeground: '#03180f',
               })
+            : theme === 'christmas'
+            ? darkTheme({
+                accentColor: '#d62839',
+                accentColorForeground: '#ffffff',
+              })
             : undefined
         }
       >

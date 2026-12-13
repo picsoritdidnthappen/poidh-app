@@ -63,6 +63,7 @@ export default function Header() {
       </Drawer>
 
       <div className='relative flex justify-between items-center h-[4.5rem] px-4 lg:px-20 border-b border-white'>
+        <div className='christmas-lights' aria-hidden='true' />
         <div className='flex'>
           <button
             onClick={() => setIsOpen(true)}

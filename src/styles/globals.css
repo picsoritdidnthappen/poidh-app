@@ -865,6 +865,349 @@ html.cyber [class~='hover:bg-[#FF3737]']:hover {
   color: #03180f;
 }
 
+/* Christmas is a dark theme variant; all overrides are scoped to this selection. */
+.christmas-only,
+.christmas-snow,
+.christmas-lights,
+svg.gift,
+.button svg.gift,
+.button:hover svg.gift {
+  display: none;
+}
+
+html.christmas {
+  color-scheme: dark;
+  --poidh-red: 214 40 57;
+  --poidh-blue: 31 130 80;
+}
+
+html.christmas .christmas-only {
+  display: inline;
+}
+
+html.christmas body {
+  color: #f7faf8;
+  background: linear-gradient(to bottom, #0c3426, #14563d, #114a35, #0a2b20);
+}
+
+html.christmas .bg-whiteblue,
+html.christmas [class~='dark:bg-[#132b47]'],
+html.christmas [class~='dark:bg-[#0d1b2e]'],
+html.christmas [class~='dark:bg-[#0d1b2e]/50'],
+html.christmas [class~='bg-[#102A43]'],
+html.christmas [class~='bg-[#121B28]'] {
+  background-color: #0f3d2e;
+}
+
+html.christmas [class~='dark:!bg-[#132b47]'] {
+  background-color: #0f3d2e !important;
+}
+
+html.christmas [class~='dark:bg-[#2a4a6b]'],
+html.christmas [class~='dark:bg-[#112b45]'],
+html.christmas [class~='bg-[#215887]'],
+html.christmas [class~='bg-[#173e66]'],
+html.christmas [class~='bg-[#7fb7ee]'] {
+  background-color: #1d5f45;
+}
+
+html.christmas [class~='bg-[#12AAFF]'] {
+  background-color: #2f9e62;
+}
+
+html.christmas [class~='text-[#173e66]'] {
+  color: #0c3426;
+}
+
+html.christmas [class~='dark:from-[#0d1b2e]'],
+html.christmas [class~='from-[#2a81d5]'],
+html.christmas [class~='from-[#7db3e0]'] {
+  --tw-gradient-from: #0c3426 var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(12 52 38 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+html.christmas [class~='dark:via-[#1a3a5c]'],
+html.christmas [class~='via-[#70aae2]'] {
+  --tw-gradient-stops: var(--tw-gradient-from),
+    #1a6346 var(--tw-gradient-via-position), var(--tw-gradient-to);
+}
+
+html.christmas [class~='dark:to-[#0d1b2e]'],
+html.christmas [class~='dark:to-[#132b47]'],
+html.christmas [class~='dark:to-[#15304f]'],
+html.christmas [class~='dark:to-[#1a3a5c]'],
+html.christmas [class~='to-[#2a81d5]'],
+html.christmas [class~='to-[#70aae2]'],
+html.christmas [class~='to-[#6fa9e1]'],
+html.christmas [class~='to-[#b3d8f7]'] {
+  --tw-gradient-to: #0f3d2e var(--tw-gradient-to-position);
+}
+
+html.christmas [class~='border-[#D1ECFF]'],
+html.christmas [class~='border-[#E6EEF3]'],
+html.christmas [class~='dark:border-[#4a7ab5]'],
+html.christmas [class~='border-[#102A43]'],
+html.christmas [class~='border-blue-400/20'] {
+  border-color: #7fb99c;
+}
+
+html.christmas [class~='text-[#D1ECFF]'],
+html.christmas [class~='text-[#dce9ff]'],
+html.christmas [class~='text-[#D1ECFF]/70'] {
+  color: #dff3e8;
+}
+
+html.christmas [class~='from-blue-500/70'] {
+  --tw-gradient-from: rgb(214 40 57 / 0.75) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(214 40 57 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+html.christmas [class~='to-blue-600/70'] {
+  --tw-gradient-to: rgb(31 130 80 / 0.75) var(--tw-gradient-to-position);
+}
+
+html.christmas [class~='bg-[#D1ECFF]/10'],
+html.christmas [class~='bg-[#D1ECFF]/20'],
+html.christmas [class~='hover:bg-[#D1ECFF]/10']:hover,
+html.christmas [class~='hover:bg-[#D1ECFF]/20']:hover {
+  background-color: rgb(255 255 255 / 0.12);
+}
+
+html.christmas [class~='border-[#D1ECFF]/10'],
+html.christmas [class~='border-[#D1ECFF]/40'],
+html.christmas [class~='hover:border-blue-400']:hover {
+  border-color: rgb(255 255 255 / 0.3);
+}
+
+html.christmas [class~='hover:from-blue-500/85']:hover {
+  --tw-gradient-from: rgb(214 40 57 / 0.9) var(--tw-gradient-from-position);
+  --tw-gradient-to: rgb(214 40 57 / 0) var(--tw-gradient-to-position);
+  --tw-gradient-stops: var(--tw-gradient-from), var(--tw-gradient-to);
+}
+
+html.christmas [class~='hover:to-blue-600/85']:hover {
+  --tw-gradient-to: rgb(31 130 80 / 0.9) var(--tw-gradient-to-position);
+}
+
+html.christmas [class~='hover:shadow-blue-500/20']:hover {
+  --tw-shadow-color: rgb(31 130 80 / 0.2);
+}
+
+html.christmas [class~='to-[#158ad6]/50'],
+html.christmas [class~='hover:to-[#158ad6]/60']:hover {
+  --tw-gradient-to: rgb(31 130 80 / 0.6) var(--tw-gradient-to-position);
+}
+
+html.christmas .poidh-funding-gradient {
+  @apply from-poidhRed/60 to-[#1f8250]/70 hover:from-poidhRed/70 hover:to-[#1f8250]/80;
+}
+
+html.christmas .recent-payout-price {
+  background-color: #b81e31;
+}
+
+/* Red stays readable as text on pine green when lightened. */
+html.christmas .text-poidhRed,
+html.christmas [class~='text-[#f15e5f]'],
+html.christmas [class~='hover:text-poidhRed']:hover {
+  color: #ff8a8a !important;
+}
+
+html.christmas .border-poidhRed {
+  border-color: #ff8a8a !important;
+}
+
+html.christmas .bg-poidhRed,
+html.christmas [class~='bg-[#f15e5f]'] {
+  background-color: #c62034 !important;
+  color: #ffffff;
+}
+
+html.christmas [class~='bg-[#cf5d5d]'],
+html.christmas [class~='hover:bg-[#cf5d5d]']:hover {
+  background-color: #a3172a;
+}
+
+html.christmas .bountyItem.pendingClaims .bg-gradient {
+  background: linear-gradient(to right, #1f8250, #d62839);
+}
+
+html.christmas .bountyItem.pendingClaims:hover .bg-gradient {
+  background: linear-gradient(to left, #1f8250, #d62839);
+}
+
+html.christmas .bountyItem .borderBox {
+  border: 1px solid #5c9c7d !important;
+}
+
+html.christmas .bountyItem:hover .borderBox {
+  background-color: #1a5a41;
+  border-color: #ff8a8a !important;
+  box-shadow: 0 0 14px rgb(255 138 138 / 0.28);
+}
+
+html.christmas :is(button, a, input, textarea, select):focus-visible {
+  outline: 2px solid #f6c453;
+  outline-offset: 3px;
+}
+
+html.christmas .MuiDialog-paper,
+html.christmas .MuiDrawer-paper,
+html.christmas .MuiMenu-paper {
+  background: #0f3d2e !important;
+  color: #f7faf8 !important;
+  border-color: #3c7a5c !important;
+}
+
+html.christmas .MuiDrawer-paper.bg-poidhRed {
+  background: #a81a2d !important;
+}
+
+html.christmas .MuiSwitch-colorPrimary.Mui-checked {
+  color: #ff6b6b;
+}
+
+html.christmas .Toastify__toast-theme--light {
+  background-color: #0f3d2e !important;
+  border-color: #3c7a5c !important;
+  color: #f7faf8 !important;
+}
+
+html.christmas * {
+  scrollbar-color: #c62034 transparent;
+}
+
+html.christmas ::-webkit-scrollbar-thumb {
+  background-color: #c62034;
+}
+
+html.christmas .feed-comment-body {
+  background: #1a5a41;
+  border-color: rgba(255, 255, 255, 0.24);
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.22);
+}
+
+/* The joystick button becomes a gift box. */
+html.christmas .joystick.normal,
+html.christmas .joystick.press,
+html.christmas .button:hover .joystick.press {
+  display: none;
+}
+
+html.christmas .gift.normal {
+  display: block;
+}
+
+html.christmas .gift.press {
+  display: none;
+}
+
+html.christmas .button:hover .gift.normal {
+  display: none;
+}
+
+html.christmas .button:hover .gift.press {
+  display: block;
+}
+
+html.christmas .gift-box {
+  transform-origin: 78.5px 121px;
+  animation: gift-wiggle 4.8s ease-in-out infinite;
+}
+
+@keyframes gift-wiggle {
+  0%,
+  78%,
+  100% {
+    transform: rotate(0);
+  }
+  82% {
+    transform: rotate(-5deg);
+  }
+  87% {
+    transform: rotate(5deg);
+  }
+  92% {
+    transform: rotate(-2deg);
+  }
+}
+
+/* String lights under the header */
+html.christmas .christmas-lights {
+  display: block;
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: -9px;
+  height: 10px;
+  pointer-events: none;
+  background-image: radial-gradient(
+      circle at 6px 4px,
+      #ff5c6c 3px,
+      transparent 4px
+    ),
+    radial-gradient(circle at 30px 6px, #ffd66b 3px, transparent 4px),
+    radial-gradient(circle at 54px 4px, #5fe08e 3px, transparent 4px);
+  background-size: 72px 10px;
+  background-repeat: repeat-x;
+  filter: drop-shadow(0 0 3px rgb(255 255 255 / 0.45));
+  animation: christmas-twinkle 2.4s ease-in-out infinite;
+}
+
+@keyframes christmas-twinkle {
+  50% {
+    opacity: 0.6;
+  }
+}
+
+/* Snowfall: decorative, never intercepts input */
+html.christmas .christmas-snow {
+  display: block;
+  position: fixed;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 25;
+}
+
+.christmas-snow span {
+  position: absolute;
+  top: -12px;
+  border-radius: 9999px;
+  background: #ffffff;
+  box-shadow: 0 0 6px rgb(255 255 255 / 0.7);
+  animation-name: christmas-snowfall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+
+@keyframes christmas-snowfall {
+  to {
+    transform: translate3d(var(--snow-drift), calc(100vh + 24px), 0);
+  }
+}
+
+@media (max-width: 640px) {
+  .christmas-snow span:nth-child(2n) {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html.christmas .gift-box,
+  html.christmas .christmas-lights {
+    animation: none;
+  }
+
+  /* Flakes rest in place instead of falling */
+  .christmas-snow span {
+    top: var(--snow-rest);
+    animation: none;
+  }
+}
+
 /* Feed comment surface */
 .feed-comment-body {
   background: rgba(0, 0, 0, 0.1);
