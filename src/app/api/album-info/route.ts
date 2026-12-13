@@ -135,6 +135,7 @@ async function readAlbum(album: string): Promise<Snapshot> {
       GROUP BY c.issuer ORDER BY wins DESC, c.issuer ASC LIMIT 3
     ), founder AS (
       SELECT issuer AS address FROM album_bounties
+      WHERE NOT is_canceled
       ORDER BY created_at ASC, chain_id ASC, id ASC LIMIT 1
     ), addresses AS (
       SELECT address FROM members UNION SELECT address FROM founder
