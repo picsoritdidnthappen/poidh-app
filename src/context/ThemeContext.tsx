@@ -39,11 +39,14 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     }
 
     const initial: Theme =
-      stored === 'light' || stored === 'dark' || stored === 'cyber' || stored === 'christmas'
+      stored === 'light' ||
+      stored === 'dark' ||
+      stored === 'cyber' ||
+      stored === 'christmas'
         ? stored
         : window.matchMedia('(prefers-color-scheme: dark)').matches
-          ? 'dark'
-          : 'light';
+        ? 'dark'
+        : 'light';
 
     setTheme(initial);
     applyTheme(initial);
@@ -51,7 +54,13 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
 
   const toggleTheme = () => {
     const next: Theme =
-      theme === 'light' ? 'dark' : theme === 'dark' ? 'cyber' : theme === 'cyber' ? 'christmas' : 'light';
+      theme === 'light'
+        ? 'dark'
+        : theme === 'dark'
+        ? 'cyber'
+        : theme === 'cyber'
+        ? 'christmas'
+        : 'light';
     applyTheme(next);
     setTheme(next);
     try {

@@ -1,5 +1,6 @@
 'use client';
 
+import { playChristmasSound } from './ChristmasSound';
 import { Snowflake } from 'lucide-react';
 import { useTheme } from '@/context/ThemeContext';
 
@@ -47,14 +48,23 @@ export default function DarkModeToggle() {
   const { theme, toggleTheme } = useTheme();
 
   const nextTheme =
-    theme === 'light' ? 'night' : theme === 'dark' ? 'cyber' : theme === 'cyber' ? 'christmas' : 'day';
+    theme === 'light'
+      ? 'night'
+      : theme === 'dark'
+      ? 'cyber'
+      : theme === 'cyber'
+      ? 'christmas'
+      : 'day';
   const label = `switch to ${nextTheme} mode`;
 
   return (
     <button
       type='button'
       title={label}
-      onClick={toggleTheme}
+      onClick={() => {
+        if (theme === 'cyber') playChristmasSound('bells');
+        toggleTheme();
+      }}
       className='rounded-lg backdrop-blur-sm bg-white/30 h-10 w-10 flex items-center justify-center mr-2 hover:bg-white/20 transition-colors'
       aria-label={label}
     >

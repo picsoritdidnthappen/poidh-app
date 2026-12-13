@@ -2,6 +2,7 @@
 
 import { useId } from 'react';
 import Image from 'next/image';
+import { playChristmasSound } from './ChristmasSound';
 import { useTheme } from '@/context/ThemeContext';
 
 export default function GameButton({
@@ -1626,8 +1627,18 @@ export function PlainGameButton({
 
 function ChristmasGift() {
   return (
-    <span className='christmas-gift' aria-hidden='true'>
-      <Image src='/christmas/gift.svg' alt='' width={125} height={125} unoptimized />
+    <span
+      className='christmas-gift'
+      aria-hidden='true'
+      onClick={() => playChristmasSound('santa')}
+    >
+      <Image
+        src='/christmas/gift.svg'
+        alt=''
+        width={125}
+        height={125}
+        unoptimized
+      />
     </span>
   );
 }
