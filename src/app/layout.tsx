@@ -118,7 +118,7 @@ export default function RootLayout({
                 t = localStorage.getItem('theme');
               } catch(e) {}
               if(t !== 'light' && t !== 'dark' && t !== 'cyber' && t !== 'christmas') {
-                t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+                t = 'christmas';
               }
               document.documentElement.classList.toggle('dark', t !== 'light');
               document.documentElement.classList.toggle('cyber', t === 'cyber');
