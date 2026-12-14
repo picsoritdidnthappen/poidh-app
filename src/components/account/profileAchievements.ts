@@ -23,9 +23,9 @@ type BadgeDefinition = {
 export const PROFILE_BADGES: readonly BadgeDefinition[] = [
   { id: 'funder', name: 'funder', category: 'funding', description: 'Pay out any amount of ETH or DEGEN.', metric: 'anyPaid', target: 1, icon: 'coin', color: '#dca775' },
   { id: 'creator', name: 'creator', category: 'funding', description: 'Create 1 completed bounty.', metric: 'completedCreatedBounties', target: 1, icon: 'flag', color: '#dca775' },
-  { id: 'patron', name: 'patron', category: 'funding', description: 'Pay out 0.01 ETH in bounties.', metric: 'ethPaid', target: 0.01, icon: 'gem', color: '#dca775' },
-  { id: 'benefactor', name: 'benefactor', category: 'funding', description: 'Pay out 0.1 ETH in bounties.', metric: 'ethPaid', target: 0.1, icon: 'gem', color: '#c5d6ed' },
-  { id: 'whale', name: 'whale', category: 'funding', description: 'Pay out 1 ETH in bounties.', metric: 'ethPaid', target: 1, icon: 'gem', color: '#f7cd63' },
+  { id: 'patron', name: 'patron', category: 'funding', description: 'Pay out 0.01 ETH in bounties.', metric: 'ethPaid', target: 0.01, icon: 'gem', color: '#c5d6ed' },
+  { id: 'benefactor', name: 'benefactor', category: 'funding', description: 'Pay out 0.1 ETH in bounties.', metric: 'ethPaid', target: 0.1, icon: 'gem', color: '#f7cd63' },
+  { id: 'whale', name: 'whale', category: 'funding', description: 'Pay out 1 ETH in bounties.', metric: 'ethPaid', target: 1, icon: 'gem', color: '#85dce9' },
   { id: 'bounty-machine', name: 'bounty machine', category: 'funding', description: 'Create 10 completed bounties.', metric: 'completedCreatedBounties', target: 10, icon: 'bolt', color: '#c5d6ed' },
   { id: 'backer', name: 'backer', category: 'crowdfunding', description: 'Contribute to 1 completed bounty created by someone else.', metric: 'completedBackedBounties', target: 1, icon: 'people', color: '#dca775' },
   { id: 'crowdfunder', name: 'crowdfunder', category: 'crowdfunding', description: 'Contribute to 5 distinct completed bounties created by other people.', metric: 'completedBackedBounties', target: 5, icon: 'people', color: '#c5d6ed' },
