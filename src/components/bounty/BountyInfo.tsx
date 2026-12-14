@@ -549,6 +549,12 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
       ? `${bounty.data.description.trimEnd()}\n\n**You must mine at least 10 GOOSE to be eligible.**`
       : chain.id === 1 && bounty.data.id === 51
       ? `${bounty.data.description.trimEnd()}\n\n**📅 Deadline to submit a claim: December 31, 2026 at 11:59 PM PST.**`
+      : chain.id === 8453 && bounty.data.id === 1599
+      ? bounty.data.description.replace(
+          /\bpoidh-game\.vercel\.app\b/,
+          '[poidh-game.vercel.app](https://poidh-game.vercel.app/)'
+        ).trimEnd() +
+        '\n\n![Proof or Rug](https://pbs.twimg.com/media/HZeH-ULawAAx7QE?format=jpg&name=medium)'
       : bounty.data.description;
 
   const createdAt = new Date(bounty.data.createdAt * 1000);
