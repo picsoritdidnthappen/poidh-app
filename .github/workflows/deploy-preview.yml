@@ -1,0 +1,42 @@
+name: Deploy Xmas Preview
+
+on:
+  push:
+    branches: [xmas-theme]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 9
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: pnpm
+
+      - name: Install deps
+        run: pnpm install --frozen-lockfile
+
+      - name: Generate prisma client
+        run: npx prisma generate
+
+      - name: Build (skip DB migration)
+        env:
+          DATABASE_URL: "postgresql://placeholder:placeholder@localhost:5432/placeholder"
+          NEXT_PUBLIC_IPFS_API_URL: "https://poidh-ipfs-service-production.up.railway.app"
+          NEXT_TELEMETRY_DISABLED: 1
+        run: npx next build
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: next-build
+          path: .next
+          retention-days: 7
