@@ -1,6 +1,6 @@
 'use client';
 
-import { useState } from 'react';
+import { useId, useState } from 'react';
 import Link from 'next/link';
 import { formatAmountShort } from '@/utils/utils';
 import { getProfileAchievements, type ProfileAchievement } from './profileAchievements';
@@ -41,16 +41,73 @@ const glyphs: Record<ProfileAchievement['icon'], string> = {
   bolt: 'M8 1h5L9 6h4L5 15l2-6H3z',
 };
 
+// Keep the pixel-art silhouette, but give unlocked medals a metallic finish.
+const medalPalettes: Record<string, { light: string; mid: string; dark: string; face: string; shade: string }> = {
+  '#dca775': { light: '#ffe2ad', mid: '#dc975c', dark: '#9c552c', face: '#784326', shade: '#39241e' },
+  '#c5d6ed': { light: '#f4faff', mid: '#a9c4e1', dark: '#647eaa', face: '#425675', shade: '#202e45' },
+  '#f7cd63': { light: '#fff3b2', mid: '#efbe49', dark: '#b57a1b', face: '#83571c', shade: '#423019' },
+  '#85dce9': { light: '#e5ffff', mid: '#7fe6ef', dark: '#36a9ce', face: '#28677c', shade: '#17394d' },
+};
+
 function BadgeArt({ badge }: { badge: ProfileAchievement }) {
-  const color = badge.unlocked ? badge.color : 'currentColor';
+  // A badge may appear several times on the same page. Unique SVG IDs keep
+  // its gradients independent in the shelf, collection and details panel.
+  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
+  const rimId = `medal-rim-${uid}`;
+  const faceId = `medal-face-${uid}`;
+  const glyphId = `medal-glyph-${uid}`;
+  const palette = medalPalettes[badge.color] ?? medalPalettes['#dca775'];
+  const outer = 'M13 2h14v3h6v4h4v24h-4v4h-6v4H13v-4H7v-4H3V9h4V5h6z';
+  const inner = 'M14 7h12v3h6v22h-6v4H14v-4H8V10h6z';
+
   return (
-    <svg aria-hidden='true' viewBox='0 0 40 44' className={`w-9 h-10 sm:w-11 sm:h-12 ${badge.unlocked ? '' : 'opacity-30'}`} shapeRendering='crispEdges'>
-      <path d='M13 2h14v3h6v4h4v24h-4v4h-6v4H13v-4H7v-4H3V9h4V5h6z' fill={color} fillOpacity='.12' stroke={color} strokeWidth='2' />
-      <path d='M13 7h14v3h5v22h-5v4H13v-4H8V10h5z' fill={color} fillOpacity='.1' />
-      <g transform='translate(8 10) scale(1.5)'>
-        <path d={glyphs[badge.icon]} fill={color} fillRule='evenodd' />
-      </g>
-      {badge.unlocked && <path d='M16 36h8v2h-8z' fill={color} />}
+    <svg
+      aria-hidden='true'
+      viewBox='-2 -2 44 48'
+      className={`h-12 w-11 shrink-0 overflow-visible sm:h-14 sm:w-[52px] ${badge.unlocked ? 'transition-transform duration-150 motion-safe:group-hover:-translate-y-0.5' : 'opacity-35'}`}
+      style={badge.unlocked ? { filter: `drop-shadow(0 2px 1px rgba(0,0,0,.35)) drop-shadow(0 0 4px ${badge.color}50)` } : undefined}
+      shapeRendering='crispEdges'
+    >
+      {badge.unlocked ? (
+        <>
+          <defs>
+            <linearGradient id={rimId} x1='0%' y1='0%' x2='100%' y2='100%'>
+              <stop offset='0%' stopColor={palette.light} />
+              <stop offset='38%' stopColor={palette.mid} />
+              <stop offset='65%' stopColor={palette.dark} />
+              <stop offset='100%' stopColor={palette.mid} />
+            </linearGradient>
+            <linearGradient id={faceId} x1='0%' y1='0%' x2='0%' y2='100%'>
+              <stop offset='0%' stopColor={palette.face} />
+              <stop offset='100%' stopColor={palette.shade} />
+            </linearGradient>
+            <linearGradient id={glyphId} x1='0%' y1='0%' x2='0%' y2='100%'>
+              <stop offset='0%' stopColor={palette.light} />
+              <stop offset='100%' stopColor={palette.mid} />
+            </linearGradient>
+          </defs>
+          <path d={outer} fill={palette.shade} transform='translate(0 2)' />
+          <path d={outer} fill={`url(#${rimId})`} stroke={palette.dark} strokeWidth='1' />
+          <path d={inner} fill={`url(#${faceId})`} stroke={palette.dark} strokeWidth='1' />
+          <path d='M13 3h14v2H13z M8 6h5v2H8z M4 10h2v15H4z' fill={palette.light} opacity='.85' />
+          <path d='M34 23h2v9h-4v4h-6v3H14v-2h12v-3h6v-4h2z' fill={palette.shade} opacity='.55' />
+          <path d='M11 12h2v2h-2z M27 29h2v2h-2z' fill={palette.light} opacity='.45' />
+          <g transform='translate(8 10) scale(1.5)'>
+            <path d={glyphs[badge.icon]} transform='translate(0 1)' fill={palette.shade} fillRule='evenodd' />
+            <path d={glyphs[badge.icon]} fill={`url(#${glyphId})`} fillRule='evenodd' />
+          </g>
+          <path d='M16 35h8v1h-8z' fill={palette.light} opacity='.8' />
+          <path d='M32 3h1v2h2v1h-2v2h-1V6h-2V5h2z' fill={palette.light} />
+        </>
+      ) : (
+        <>
+          <path d={outer} fill='currentColor' fillOpacity='.06' stroke='currentColor' strokeWidth='1.5' />
+          <path d={inner} fill='none' stroke='currentColor' strokeOpacity='.35' />
+          <g transform='translate(8 10) scale(1.5)'>
+            <path d={glyphs[badge.icon]} fill='currentColor' fillRule='evenodd' />
+          </g>
+        </>
+      )}
     </svg>
   );
 }
@@ -61,6 +118,99 @@ function progressLabel(badge: ProfileAchievement) {
   }
   const unit = badge.metric === 'ethPaid' || badge.metric === 'ethEarned' ? ' eth' : badge.metric === 'completedBounties' ? ' completed bounties' : ' winning claims';
   return `${format(badge.current)} / ${format(badge.target)}${unit}`;
+}
+
+
+// The shelf shows the highest earned badge in each series, while the full
+// collection retains every individual milestone, including DEGEN entry badges.
+const badgeSeries: readonly (readonly string[])[] = [
+  ['funder', 'patron', 'benefactor', 'philanthropist', 'whale'],
+  ['creator', 'bounty-machine', 'bounty-legend'],
+  ['hunter', 'seasoned-hunter', 'legendary-hunter'],
+  ['professional'],
+];
+
+function getSeries(badge: ProfileAchievement, badges: ProfileAchievement[]) {
+  const ids = badgeSeries.find((series) => series.includes(badge.id)) ?? [badge.id];
+  return ids.flatMap((id) => badges.filter((item) => item.id === id));
+}
+
+function earnedShelf(badges: ProfileAchievement[]) {
+  return badgeSeries.flatMap((series) => {
+    const earned = series.flatMap((id) => badges.filter((badge) => badge.id === id && badge.unlocked));
+    return earned.slice(-1);
+  });
+}
+
+function BadgeButton({ badge, selected, onSelect }: { badge: ProfileAchievement; selected: boolean; onSelect: () => void }) {
+  return (
+    <button
+      type='button'
+      aria-expanded={selected}
+      aria-label={`${badge.name}, ${badge.unlocked ? 'unlocked' : 'locked'}. ${badge.description}`}
+      title={`${badge.name}: ${badge.description}`}
+      onClick={onSelect}
+      className={`group flex w-[84px] shrink-0 flex-col items-center rounded-lg border px-1 py-1.5 text-center transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current sm:w-[100px] ${selected ? 'border-white/40 bg-white/10' : 'border-transparent'}`}
+    >
+      <BadgeArt badge={badge} />
+      <span className={`mt-1 w-full break-words text-[11px] leading-tight ${badge.unlocked ? 'font-bold' : 'opacity-60'}`}>{badge.name}</span>
+    </button>
+  );
+}
+
+function BadgeDetails({ badge, badges, isOwnPage, onClose }: { badge: ProfileAchievement; badges: ProfileAchievement[]; isOwnPage: boolean; onClose: () => void }) {
+  const series = getSeries(badge, badges);
+  const next = series.slice(series.findIndex((item) => item.id === badge.id) + 1).find((item) => !item.unlocked);
+  const progressBadge = badge.unlocked ? next : badge;
+  return (
+    <div className='mt-3 rounded-lg border border-white/20 p-3 text-xs sm:p-4'>
+      <div className='flex items-center gap-3'>
+        <BadgeArt badge={badge} />
+        <div className='min-w-0 flex-1'>
+          <div className='flex flex-wrap items-baseline gap-x-2'>
+            <span className='text-sm font-bold'>{badge.name}</span>
+            <span className='opacity-70'>{badge.unlocked ? 'unlocked' : 'locked'}</span>
+          </div>
+          <div className='mt-1 opacity-80'>{badge.description}</div>
+        </div>
+        <button type='button' aria-label='close achievement details' onClick={onClose} className='self-start rounded p-2 hover:bg-white/10'>✕</button>
+      </div>
+      {progressBadge ? (
+        <div className='mt-3'>
+          {badge.unlocked && <div className='mb-1.5 font-bold'>next badge: {progressBadge.name}</div>}
+          {badge.unlocked && <div className='mb-2 opacity-75'>{progressBadge.description}</div>}
+          <div className='h-1.5 overflow-hidden rounded-full bg-white/10' role='progressbar' aria-label={`${progressBadge.name} progress`} aria-valuenow={Math.floor(progressBadge.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
+            <div className='h-full rounded-full' style={{ width: `${progressBadge.progress * 100}%`, backgroundColor: progressBadge.color }} />
+          </div>
+          <div className='mt-1.5 flex justify-between gap-2 opacity-75'>
+            <span>{progressLabel(progressBadge)}</span><span>{Math.floor(progressBadge.progress * 100)}%</span>
+          </div>
+          {isOwnPage && (
+            <div className='mt-3 flex flex-wrap items-center gap-2'>
+              <Link href='/explore' className='rounded-full border border-white/30 px-3 py-1.5 hover:bg-white/10'>{badge.category === 'funding' ? 'find bounties to fund' : 'find bounties to claim'}</Link>
+              {badge.category === 'funding' && <span className='opacity-70'>or use the create bounty button</span>}
+            </div>
+          )}
+        </div>
+      ) : <p className='mt-2 opacity-75'>{series.length > 1 ? 'highest tier unlocked' : 'achievement unlocked'}</p>}
+      {series.length > 1 && (
+        <div className='mt-3 border-t border-white/10 pt-3'>
+          <div className='mb-2 opacity-75'>all tiers</div>
+          <div className='grid gap-1.5 sm:grid-cols-2 xl:grid-cols-3'>
+            {series.map((tier) => (
+              <div key={tier.id} className={`flex items-center gap-2 rounded-md px-1 py-1 ${tier.id === badge.id ? 'bg-white/10' : ''}`}>
+                <div className='shrink-0'><BadgeArt badge={tier} /></div>
+                <div className='min-w-0 flex-1'>
+                  <div className='font-bold'>{tier.name} <span className='font-normal opacity-70'>{tier.unlocked ? '✓' : ''}</span></div>
+                  <div className='mt-0.5 opacity-70'>{tier.description}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function FinancialCard({ title, eth, degen, count, countLabel, accent }: { title: string; eth: number; degen: number; count: number; countLabel: string; accent: string }) {
@@ -76,6 +226,7 @@ function FinancialCard({ title, eth, degen, count, countLabel, accent }: { title
 
 export default function ProfileOverview({ stats, counts, loading, isOwnPage }: Props) {
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [showAll, setShowAll] = useState(false);
   const ethPaid = amount(stats?.eth?.totalPaid?.amountCrypto);
   const ethEarned = amount(stats?.eth?.totalEarn?.amountCrypto);
   const degenPaid = amount(stats?.degen?.totalPaid?.amountCrypto);
@@ -93,6 +244,8 @@ export default function ProfileOverview({ stats, counts, loading, isOwnPage }: P
   const badges = getProfileAchievements({ ethPaid, ethEarned, degenPaid, degenEarned, completedBounties, completedClaims });
   const unlocked = badges.filter((badge) => badge.unlocked).length;
   const selected = badges.find((badge) => badge.id === selectedId);
+  const shelf = earnedShelf(badges);
+  const selectBadge = (id: string) => setSelectedId((previous) => previous === id ? null : id);
 
   return (
     <section aria-label='profile overview' className='space-y-3'>
@@ -110,53 +263,44 @@ export default function ProfileOverview({ stats, counts, loading, isOwnPage }: P
       </div>
 
       <div className='rounded-xl border border-white/10 bg-white/5 p-3 sm:p-4 backdrop-blur-sm'>
-        <div className='mb-3 flex items-center justify-between gap-2'>
-          <h2 className='text-sm font-bold sm:text-base'>achievements</h2>
-          <span className='text-xs opacity-75 tabular-nums'>{unlocked} / {badges.length} unlocked</span>
+        <div className='flex flex-wrap items-center justify-between gap-x-3 gap-y-1'>
+          <h2 className='text-sm font-bold sm:text-base'>achievements <span className='ml-1 text-xs font-normal opacity-65'>{unlocked}/{badges.length}</span></h2>
+          <button
+            type='button'
+            aria-expanded={showAll}
+            onClick={() => { setShowAll((previous) => !previous); setSelectedId(null); }}
+            className='rounded px-1 py-1 text-xs underline underline-offset-4 opacity-80 hover:opacity-100 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current'
+          >
+            {showAll ? 'show earned only' : 'see all badges'}
+          </button>
         </div>
-        <div className='grid gap-3 lg:grid-cols-[2fr_1fr] lg:gap-5'>
-          {(['funding', 'hunting'] as const).map((category) => {
-            const group = badges.filter((badge) => badge.category === category);
-            return (
-              <div key={category} className='min-w-0'>
-                <div className='mb-1 flex items-center justify-between gap-2 text-[11px] opacity-75'>
-                  <span>{category === 'funding' ? 'bounty funding' : 'bounty hunting'}</span><span>{group.filter((badge) => badge.unlocked).length}/{group.length}</span>
+        {showAll ? (
+          <div className='mt-3 grid gap-3 lg:grid-cols-[2fr_1fr] lg:gap-5'>
+            {(['funding', 'hunting'] as const).map((category) => {
+              const group = badges.filter((badge) => badge.category === category);
+              return (
+                <div key={category} className='min-w-0'>
+                  <div className='mb-1 flex items-center justify-between gap-2 text-[11px] opacity-75'>
+                    <span>{category === 'funding' ? 'bounty funding' : 'bounty hunting'}</span><span>{group.filter((badge) => badge.unlocked).length}/{group.length}</span>
+                  </div>
+                  <div className='flex flex-wrap gap-x-1 gap-y-2'>
+                    {group.map((badge) => <BadgeButton key={badge.id} badge={badge} selected={selectedId === badge.id} onSelect={() => selectBadge(badge.id)} />)}
+                  </div>
                 </div>
-                <div className={`grid grid-cols-4 gap-1 ${category === 'funding' ? 'xl:grid-cols-8' : ''}`}>
-                  {group.map((badge) => (
-                    <button key={badge.id} type='button' aria-expanded={selectedId === badge.id} aria-label={`${badge.name}, ${badge.unlocked ? 'unlocked' : 'locked'}. ${badge.description}`} title={`${badge.name}: ${badge.description}`} onClick={() => setSelectedId((previous) => previous === badge.id ? null : badge.id)} className={`flex min-w-0 flex-col items-center justify-start rounded-lg border px-0.5 py-1.5 text-center transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current ${selectedId === badge.id ? 'border-white/40 bg-white/10' : 'border-transparent'}`}>
-                      <BadgeArt badge={badge} />
-                      <span className={`mt-1 w-full break-words text-[10px] leading-tight ${badge.unlocked ? 'font-bold' : 'opacity-60'}`}>{badge.name}</span>
-                    </button>
-                  ))}
-                </div>
-              </div>
-            );
-          })}
-        </div>
-        {selected && (
-          <div className='mt-3 rounded-lg border border-white/20 p-3 text-xs'>
-            <div className='flex items-center gap-3'>
-              <BadgeArt badge={selected} />
-              <div className='min-w-0 flex-1'>
-                <div className='flex flex-wrap items-baseline gap-x-2'><span className='text-sm font-bold'>{selected.name}</span><span className='opacity-70'>{selected.unlocked ? 'unlocked' : 'locked'}</span></div>
-                <div className='mt-1 opacity-80'>{selected.description}</div>
-              </div>
-              <button type='button' aria-label='close achievement details' onClick={() => setSelectedId(null)} className='self-start rounded p-1 hover:bg-white/10'>✕</button>
-            </div>
-            <div className='mt-3 h-1.5 overflow-hidden rounded-full bg-white/10' role='progressbar' aria-label={`${selected.name} progress`} aria-valuenow={Math.floor(selected.progress * 100)} aria-valuemin={0} aria-valuemax={100}>
-              <div className='h-full rounded-full' style={{ width: `${selected.progress * 100}%`, backgroundColor: selected.color }} />
-            </div>
-            <div className='mt-1.5 flex justify-between gap-2 opacity-75'><span>{progressLabel(selected)}</span><span>{Math.floor(selected.progress * 100)}%</span></div>
-            {isOwnPage && !selected.unlocked && (
-              <div className='mt-3 flex flex-wrap items-center gap-2'>
-                <Link href='/explore' className='rounded-full border border-white/30 px-3 py-1.5 hover:bg-white/10'>{selected.category === 'funding' ? 'find bounties to fund' : 'find bounties to claim'}</Link>
-                {selected.category === 'funding' && <span className='opacity-70'>or use the create bounty button</span>}
-              </div>
-            )}
+              );
+            })}
+          </div>
+        ) : shelf.length > 0 ? (
+          <div className='mt-2 flex flex-wrap gap-x-2 gap-y-1'>
+            {shelf.map((badge) => <BadgeButton key={badge.id} badge={badge} selected={selectedId === badge.id} onSelect={() => selectBadge(badge.id)} />)}
+          </div>
+        ) : (
+          <div className='mt-2 text-xs opacity-75'>
+            {isOwnPage ? 'Pay out or earn your first bounty reward to unlock a badge.' : 'No achievements unlocked yet.'}
           </div>
         )}
-        <p className='mt-2 text-[10px] opacity-60'>ETH and DEGEN totals include available legacy history. Bounty and claim milestones use indexed activity only.</p>
+        {selected && <BadgeDetails badge={selected} badges={badges} isOwnPage={isOwnPage} onClose={() => setSelectedId(null)} />}
+        {showAll && <p className='mt-3 text-[10px] opacity-60'>ETH and DEGEN totals include available legacy history. Bounty and claim milestones use indexed activity only.</p>}
       </div>
     </section>
   );
