@@ -117,33 +117,48 @@ export default function AccountInfo({ address }: { address: string }) {
   const hasFundsToClaim = !!user.data && getFundsToClaim(user.data).length > 0;
   const hasOwnPageActions =
     isOwnPage && (hasFundsToClaim || !!pendingRefunds.data?.length);
+  const scoreBox = (
+    <div className='p-2 bg-white/5 rounded-lg backdrop-blur-sm text-center'>
+      <div className='text-xs text-gray-300 whitespace-nowrap'>poidh score</div>
+      <div className="text-4xl font-bold mt-1 text-poidhRed font-['PixeloidSans'] [text-shadow:-0.5px_-0.5px_0_white,0.5px_-0.5px_0_white,-0.5px_0.5px_0_white,0.5px_0.5px_0_white]">
+        {accountStats.isLoading
+          ? '…'
+          : accountStats.data
+          ? accountStats.data?.poidhScore
+          : '0'}
+      </div>
+    </div>
+  );
   return (
     <>
       {address && (
         <div className='space-y-3 pb-16'>
-          <div className='flex flex-col lg:flex-row lg:justify-between lg:items-start p-6 pb-0 md:pb-3 rounded-xl space-y-2 lg:space-y-0'>
-            <div className='space-y-4 flex-grow min-w-0'>
-              <div className='border-b border-white/20 pb-3'>
-                <div className='text-sm text-gray-300 mb-1'>user</div>
-                <div className='flex items-center gap-2 overflow-visible'>
-                  <span className='text-xl sm:text-2xl md:text-3xl'>
-                    <DisplayAddress address={address} pfpSize={26} />
-                  </span>
-                  <CopyAddressButton address={address} size={20} />
-                  <SocialMediaLinks address={address} />
-                  <button
-                    type='button'
-                    aria-label='Share profile'
-                    title='Share profile'
-                    className='hover:text-gray-200 cursor-pointer'
-                    onClick={() => {
-                      setIsShareModalOpen(true);
-                    }}
-                  >
-                    <ShareIcon size={20} />
-                  </button>
-                  {isOwnPage && <ZkPassportVerify address={address} />}
+          <div className='p-6 pb-0 md:pb-3 rounded-xl'>
+            <div className='space-y-4 min-w-0'>
+              <div className='flex items-center justify-between gap-4 border-b border-white/20 pb-3'>
+                <div className='min-w-0'>
+                  <div className='text-sm text-gray-300 mb-1'>user</div>
+                  <div className='flex items-center gap-2 overflow-visible'>
+                    <span className='text-xl sm:text-2xl md:text-3xl'>
+                      <DisplayAddress address={address} pfpSize={26} />
+                    </span>
+                    <CopyAddressButton address={address} size={20} />
+                    <SocialMediaLinks address={address} />
+                    <button
+                      type='button'
+                      aria-label='Share profile'
+                      title='Share profile'
+                      className='hover:text-gray-200 cursor-pointer'
+                      onClick={() => {
+                        setIsShareModalOpen(true);
+                      }}
+                    >
+                      <ShareIcon size={20} />
+                    </button>
+                    {isOwnPage && <ZkPassportVerify address={address} />}
+                  </div>
                 </div>
+                <div className='hidden shrink-0 lg:block'>{scoreBox}</div>
               </div>
               <ProfileOverview
                 key={address}
@@ -153,16 +168,7 @@ export default function AccountInfo({ address }: { address: string }) {
                 isOwnPage={isOwnPage}
               />
             </div>
-            <div className='mt-3 lg:mt-0 lg:ml-6 p-2 bg-white/5 rounded-lg backdrop-blur-sm text-center'>
-              <div className='text-xs text-gray-300'>poidh score</div>
-              <div className="text-4xl font-bold mt-1 text-poidhRed font-['PixeloidSans'] [text-shadow:-0.5px_-0.5px_0_white,0.5px_-0.5px_0_white,-0.5px_0.5px_0_white,0.5px_0.5px_0_white]">
-                {accountStats.isLoading
-                  ? '…'
-                  : accountStats.data
-                  ? accountStats.data?.poidhScore
-                  : '0'}
-              </div>
-            </div>
+            <div className='mt-3 lg:hidden'>{scoreBox}</div>
           </div>
           {hasOwnPageActions && (
             <div className='flex justify-center px-6 lg:mt-0'>
