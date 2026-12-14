@@ -39,6 +39,19 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       // The toggle still works when browser storage is unavailable.
     }
 
+    /*
+     * ?theme=xmas deep-links a theme (the inline head script handles the
+     * first paint; this keeps React state in sync with it).
+     */
+    try {
+      const q = new URLSearchParams(window.location.search).get('theme');
+      if (q === 'light' || q === 'dark' || q === 'cyber' || q === 'xmas') {
+        stored = q;
+      }
+    } catch {
+      // Ignore malformed query strings.
+    }
+
     const initial: Theme =
       stored === 'light' ||
       stored === 'dark' ||
@@ -46,8 +59,8 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       stored === 'xmas'
         ? stored
         : window.matchMedia('(prefers-color-scheme: dark)').matches
-          ? 'dark'
-          : 'light';
+        ? 'dark'
+        : 'light';
 
     setTheme(initial);
     applyTheme(initial);
@@ -58,10 +71,10 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       theme === 'light'
         ? 'dark'
         : theme === 'dark'
-          ? 'cyber'
-          : theme === 'cyber'
-            ? 'xmas'
-            : 'light';
+        ? 'cyber'
+        : theme === 'cyber'
+        ? 'xmas'
+        : 'light';
     applyTheme(next);
     setTheme(next);
     try {

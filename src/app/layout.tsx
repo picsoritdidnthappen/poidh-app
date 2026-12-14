@@ -116,6 +116,18 @@ export default function RootLayout({
               try {
                 t = localStorage.getItem('theme');
               } catch(e) {}
+              /*
+               * Allow deep-linking a theme, e.g. ?theme=xmas, so a shared
+               * preview URL opens directly in that theme.
+               */
+              var q = null;
+              try {
+                q = new URLSearchParams(window.location.search).get('theme');
+              } catch(e) {}
+              if(q === 'light' || q === 'dark' || q === 'cyber' || q === 'xmas') {
+                t = q;
+                try { localStorage.setItem('theme', q); } catch(e) {}
+              }
               if(t !== 'light' && t !== 'dark' && t !== 'cyber' && t !== 'xmas') {
                 t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
               }

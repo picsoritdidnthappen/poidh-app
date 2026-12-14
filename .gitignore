@@ -46,3 +46,4 @@ sitemap-*.xml
 /generated/prisma/
 /prisma/generated/
 /.prisma/
+.env*
