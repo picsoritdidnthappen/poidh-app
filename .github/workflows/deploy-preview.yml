@@ -30,6 +30,12 @@ jobs:
       - name: Build (skip DB migration)
         env:
           DATABASE_URL: "postgresql://placeholder:placeholder@localhost:5432/placeholder"
+          ADMINS: "0x0000000000000000000000000000000000000000"
+          MAINNET_RPC_URL: "https://eth.llamarpc.com"
+          DEGEN_RPC_URL: "https://rpc.degen.tips"
+          ARBITRUM_RPC_URL: "https://arb1.arbitrum.io/rpc"
+          BASE_RPC_URL: "https://mainnet.base.org"
+          NEYNAR_CLIENT_ID: "placeholder"
           NEXT_PUBLIC_IPFS_API_URL: "https://poidh-ipfs-service-production.up.railway.app"
           NEXT_TELEMETRY_DISABLED: 1
         run: npx next build
