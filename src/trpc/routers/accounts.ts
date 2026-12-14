@@ -134,7 +134,7 @@ export const accountsRouter = {
       };
     }),
 
-  activitiesCount: baseProcedure
+   activitiesCount: baseProcedure
     .input(
       z.object({
         address: addressSchema,
@@ -142,120 +142,74 @@ export const accountsRouter = {
     )
     .query(async ({ input }) => {
       const addr = input.address.toLowerCase();
-
-      const [
-        nfts,
-        claims,
-        createdBounties,
-        contributedBounties,
-        completedClaims,
-      ] = await Promise.all([
-        prisma.claims.count({
-          where: {
-            owner: addr,
-          },
-        }),
-
-        prisma.claims.count({
-          where: {
-            issuer: addr,
-            ban: {
-              none: {},
+      const [nfts, claims, createdBounties, contributedBounties, completedClaims] =
+        await Promise.all([
+          prisma.claims.count({ where: { owner: addr } }),
+          prisma.claims.count({
+            where: { issuer: addr, ban: { none: {} } },
+          }),
+          prisma.bounties.findMany({
+            where: { issuer: addr, ban: { none: {} } },
+            select: {
+              id: true,
+              chainId: true,
+              inProgress: true,
+              isCanceled: true,
             },
-          },
-        }),
-
-        prisma.bounties.findMany({
-          where: {
-            issuer: addr,
-
-            ban: {
-              none: {},
-            },
-          },
-
-          select: {
-            id: true,
-            chainId: true,
-            inProgress: true,
-            isCanceled: true,
-          },
-        }),
-
-        prisma.participationsBounties.findMany({
-          where: {
-            userAddress: addr,
-
-            bounty: {
-              ban: {
-                none: {},
+          }),
+          prisma.participationsBounties.findMany({
+            where: { userAddress: addr, bounty: { ban: { none: {} } } },
+            select: {
+              bountyId: true,
+              chainId: true,
+              amount: true,
+              bounty: {
+                select: {
+                  id: true,
+                  chainId: true,
+                  issuer: true,
+                  inProgress: true,
+                  isCanceled: true,
+                },
               },
             },
-          },
-
-          select: {
-            bountyId: true,
-            chainId: true,
-
-            bounty: {
-              select: {
-                id: true,
-                chainId: true,
-                inProgress: true,
-                isCanceled: true,
-              },
-            },
-          },
-        }),
-
-        prisma.claims.count({
-          where: {
-            issuer: addr,
-            isAccepted: true,
-
-            ban: {
-              none: {},
-            },
-          },
-        }),
-      ]);
+          }),
+          prisma.claims.count({
+            where: { issuer: addr, isAccepted: true, ban: { none: {} } },
+          }),
+        ]);
 
       const uniqueBountyIds = new Set<string>();
-
-      createdBounties.forEach((bounty) => {
-        uniqueBountyIds.add(`${bounty.id}-${bounty.chainId}`);
-      });
-
-      contributedBounties.forEach((participation) => {
-        uniqueBountyIds.add(
-          `${participation.bountyId}-${participation.chainId}`
-        );
-      });
-
-      const bounties = uniqueBountyIds.size;
-
       const activeIds = new Set<string>();
-
       const completedIds = new Set<string>();
+      const completedCreatedIds = new Set<string>();
+      const completedBackedIds = new Set<string>();
 
       createdBounties.forEach((bounty) => {
-        if (!bounty.isCanceled) {
-          if (bounty.inProgress) {
-            activeIds.add(`${bounty.id}-${bounty.chainId}`);
-          } else {
-            completedIds.add(`${bounty.id}-${bounty.chainId}`);
-          }
+        const key = `${bounty.id}-${bounty.chainId}`;
+        uniqueBountyIds.add(key);
+        if (bounty.isCanceled) return;
+        if (bounty.inProgress) {
+          activeIds.add(key);
+        } else {
+          completedIds.add(key);
+          completedCreatedIds.add(key);
         }
       });
 
       contributedBounties.forEach((participation) => {
+        uniqueBountyIds.add(`${participation.bountyId}-${participation.chainId}`);
         const bounty = participation.bounty;
-
-        if (bounty && !bounty.isCanceled) {
-          if (bounty.inProgress) {
-            activeIds.add(`${bounty.id}-${bounty.chainId}`);
-          } else {
-            completedIds.add(`${bounty.id}-${bounty.chainId}`);
+        if (!bounty || bounty.isCanceled) return;
+        const key = `${bounty.id}-${bounty.chainId}`;
+        if (bounty.inProgress) {
+          activeIds.add(key);
+        } else {
+          completedIds.add(key);
+          // Count distinct completed bounties funded by this wallet, excluding
+          // its own bounties and zero-value participation records.
+          if (bounty.issuer.toLowerCase() !== addr && Number(participation.amount) > 0) {
+            completedBackedIds.add(key);
           }
         }
       });
@@ -263,10 +217,12 @@ export const accountsRouter = {
       return {
         nfts,
         claims,
-        bounties,
+        bounties: uniqueBountyIds.size,
         activeBounties: activeIds.size,
         completedBounties: completedIds.size,
         completedClaims,
+        completedCreatedBounties: completedCreatedIds.size,
+        completedBackedBounties: completedBackedIds.size,
       };
     }),
 

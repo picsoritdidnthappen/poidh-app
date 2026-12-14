@@ -1,5 +1,4 @@
 'use client';
-
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import NftList from '@/components/bounty/NftList';
@@ -13,7 +12,7 @@ import { ShareIcon } from '@/components/global/Icons';
 import ClaimFundsButton, {
   getFundsToClaim,
 } from '@/components/global/ClaimFundsButton';
-import { formatAmountShort } from '@/utils/utils';
+import ProfileOverview from './ProfileOverview';
 import InfiniteScroll from 'react-infinite-scroller';
 import { ChainId } from '@/utils/types';
 import ShareAccountModal from '@/components/account/ShareAccountModal';
@@ -25,16 +24,6 @@ import {
   PAGE_SIZE,
   type Section,
 } from '@/components/account/sections';
-
-function StatCard({ title, value }: { title: string; value: string | number }) {
-  return (
-    <div className='bg-white/5 rounded p-1.5 backdrop-blur-sm'>
-      <div className='text-[10px] text-gray-300 leading-none'>{title}</div>
-      <div className='text-xs sm:text-sm mt-0.5 leading-tight'>{value}</div>
-    </div>
-  );
-}
-
 export default function AccountInfo({ address }: { address: string }) {
   const account = useAccount();
   const searchParams = useSearchParams();
@@ -47,7 +36,6 @@ export default function AccountInfo({ address }: { address: string }) {
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [sliderStyle, setSliderStyle] = useState({ left: 0, width: 0 });
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
-
   const handleSectionChange = (nextSection: Section) => {
     setCurrentSection(nextSection);
     const params = new URLSearchParams(searchParams.toString());
@@ -64,7 +52,6 @@ export default function AccountInfo({ address }: { address: string }) {
     { address },
     { enabled: !!address }
   );
-
   const nfts = trpc.accounts.nfts.useInfiniteQuery(
     { address, limit: PAGE_SIZE },
     {
@@ -80,7 +67,6 @@ export default function AccountInfo({ address }: { address: string }) {
       enabled: !!address && currentSection === 'claims',
     }
   );
-
   const bounties = trpc.accounts.bounties.useInfiniteQuery(
     { address, limit: PAGE_SIZE },
     {
@@ -95,11 +81,9 @@ export default function AccountInfo({ address }: { address: string }) {
       enabled: !!account.address,
     }
   );
-
   const updateSliderPosition = useCallback(() => {
     const activeIndex = ['nfts', 'bounties', 'claims'].indexOf(currentSection);
     const activeTab = tabRefs.current[activeIndex];
-
     if (activeTab) {
       const container = activeTab.parentElement;
       if (container) {
@@ -114,7 +98,6 @@ export default function AccountInfo({ address }: { address: string }) {
 
   useEffect(() => {
     updateSliderPosition();
-
     document.fonts.ready.then(() => {
       updateSliderPosition();
     });
@@ -129,121 +112,64 @@ export default function AccountInfo({ address }: { address: string }) {
     { address: address as `0x${string}` },
     { enabled: isOwnPage }
   );
-
   // Only add the own-page section once there's something in it, so an empty
   // wrapper doesn't push the tabs down when the wallet reconnects
   const hasFundsToClaim = !!user.data && getFundsToClaim(user.data).length > 0;
   const hasOwnPageActions =
     isOwnPage && (hasFundsToClaim || !!pendingRefunds.data?.length);
-
+  const scoreBox = (
+    <div className='p-2 bg-white/5 rounded-lg backdrop-blur-sm text-center'>
+      <div className='text-xs text-gray-300 whitespace-nowrap'>poidh score</div>
+      <div className="text-4xl font-bold mt-1 text-poidhRed font-['PixeloidSans'] [text-shadow:-0.5px_-0.5px_0_white,0.5px_-0.5px_0_white,-0.5px_0.5px_0_white,0.5px_0.5px_0_white]">
+        {accountStats.isLoading
+          ? '…'
+          : accountStats.data
+          ? accountStats.data?.poidhScore
+          : '0'}
+      </div>
+    </div>
+  );
   return (
     <>
       {address && (
         <div className='space-y-3 pb-16'>
-          <div className='flex flex-col lg:flex-row lg:justify-between lg:items-start p-6 pb-0 md:pb-3 rounded-xl space-y-2 lg:space-y-0'>
-            <div className='space-y-4 flex-grow'>
-              <div className='border-b border-white/20 pb-3'>
-                <div className='text-sm text-gray-300 mb-1'>user</div>
-                <div className='flex items-center gap-2 overflow-visible'>
-                  <span className='text-xl sm:text-2xl md:text-3xl'>
-                    <DisplayAddress address={address} pfpSize={26} />
-                  </span>
-                  <CopyAddressButton address={address} size={20} />
-                  <SocialMediaLinks address={address} />
-                  <button
-                    type='button'
-                    aria-label='Share profile'
-                    title='Share profile'
-                    className='hover:text-gray-200 cursor-pointer'
-                    onClick={() => {
-                      setIsShareModalOpen(true);
-                    }}
-                  >
-                    <ShareIcon size={20} />
-                  </button>
-                  {isOwnPage && <ZkPassportVerify address={address} />}
+          <div className='p-6 pb-0 md:pb-3 rounded-xl'>
+            <div className='space-y-4 min-w-0'>
+              <div className='flex items-center justify-between gap-4 border-b border-white/20 pb-3'>
+                <div className='min-w-0'>
+                  <div className='text-sm text-gray-300 mb-1'>user</div>
+                  <div className='flex items-center gap-2 overflow-visible'>
+                    <span className='text-xl sm:text-2xl md:text-3xl'>
+                      <DisplayAddress address={address} pfpSize={26} />
+                    </span>
+                    <CopyAddressButton address={address} size={20} />
+                    <SocialMediaLinks address={address} />
+                    <button
+                      type='button'
+                      aria-label='Share profile'
+                      title='Share profile'
+                      className='hover:text-gray-200 cursor-pointer'
+                      onClick={() => {
+                        setIsShareModalOpen(true);
+                      }}
+                    >
+                      <ShareIcon size={20} />
+                    </button>
+                    {isOwnPage && <ZkPassportVerify address={address} />}
+                  </div>
                 </div>
+                <div className='hidden shrink-0 lg:block'>{scoreBox}</div>
               </div>
-
-              <div className='grid grid-cols-3 gap-1.5 sm:gap-2 mx-auto'>
-                <StatCard
-                  title='completed bounties'
-                  value={accountActivitiesCount.data?.completedBounties ?? 0}
-                />
-                <StatCard
-                  title='active bounties'
-                  value={accountActivitiesCount.data?.activeBounties ?? 0}
-                />
-                <StatCard
-                  title='completed claims'
-                  value={accountActivitiesCount.data?.completedClaims ?? 0}
-                />
-                <StatCard
-                  title='eth paid'
-                  value={`${formatAmountShort({
-                    amount: Number(
-                      accountStats.data?.eth.totalPaid.amountCrypto
-                    ),
-                    precision: 5,
-                  })} eth`}
-                />
-                <StatCard
-                  title='eth in contract'
-                  value={`${formatAmountShort({
-                    amount: Number(
-                      accountStats.data?.eth.amountInContract.amountCrypto
-                    ),
-                    precision: 5,
-                  })} eth`}
-                />
-                <StatCard
-                  title='eth earned'
-                  value={`${formatAmountShort({
-                    amount: Number(
-                      accountStats.data?.eth.totalEarn.amountCrypto
-                    ),
-                    precision: 5,
-                  })} eth`}
-                />
-                <StatCard
-                  title='degen paid'
-                  value={`${formatAmountShort({
-                    amount: Number(
-                      accountStats.data?.degen.totalPaid.amountCrypto
-                    ),
-                  })} dgn`}
-                />
-                <StatCard
-                  title='degen in contract'
-                  value={`${formatAmountShort({
-                    amount: Number(
-                      accountStats.data?.degen.amountInContract.amountCrypto
-                    ),
-                  })} dgn`}
-                />
-                <StatCard
-                  title='degen earned'
-                  value={`${formatAmountShort({
-                    amount: Number(
-                      accountStats.data?.degen.totalEarn.amountCrypto
-                    ),
-                  })} dgn`}
-                />
-              </div>
+              <ProfileOverview
+                key={address}
+                stats={accountStats.data}
+                counts={accountActivitiesCount.data}
+                loading={accountStats.isLoading || accountActivitiesCount.isLoading}
+                isOwnPage={isOwnPage}
+              />
             </div>
-
-            <div className='mt-3 lg:mt-0 lg:ml-6 p-2 bg-white/5 rounded-lg backdrop-blur-sm text-center'>
-              <div className='text-xs text-gray-300'>poidh score</div>
-              <div className="text-4xl font-bold mt-1 text-poidhRed font-['PixeloidSans'] [text-shadow:-0.5px_-0.5px_0_white,0.5px_-0.5px_0_white,-0.5px_0.5px_0_white,0.5px_0.5px_0_white]">
-                {accountStats.isLoading
-                  ? '…'
-                  : accountStats.data
-                  ? accountStats.data?.poidhScore
-                  : '0'}
-              </div>
-            </div>
+            <div className='mt-3 lg:hidden'>{scoreBox}</div>
           </div>
-
           {hasOwnPageActions && (
             <div className='flex justify-center px-6 lg:mt-0'>
               <div className='w-full lg:w-[35%] flex flex-col gap-2'>
@@ -252,7 +178,6 @@ export default function AccountInfo({ address }: { address: string }) {
               </div>
             </div>
           )}
-
           <div className='flex flex-row items-center justify-center pb-3 border-b border-white w-full'>
             <div
               id='btn-container'
@@ -297,7 +222,6 @@ export default function AccountInfo({ address }: { address: string }) {
               </button>
             </div>
           </div>
-
           <div>
             {currentSection === 'nfts' && (
               <div className='lg:px-20 px-8'>
