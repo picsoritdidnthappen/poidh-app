@@ -44,9 +44,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       stored === 'cyber' ||
       stored === 'christmas'
         ? stored
-        : window.matchMedia('(prefers-color-scheme: dark)').matches
-          ? 'dark'
-          : 'light';
+        : 'christmas';
 
     setTheme(initial);
     applyTheme(initial);
