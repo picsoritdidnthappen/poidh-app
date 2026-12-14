@@ -13,7 +13,7 @@ type CurrencyStats = {
 
 type Props = {
   stats?: { eth: CurrencyStats; degen: CurrencyStats } | null;
-  counts?: { completedBounties: number; activeBounties: number; completedClaims: number } | null;
+  counts?: { completedBounties: number; completedCreatedBounties: number; completedBackedBounties: number; activeBounties: number; completedClaims: number } | null;
   loading: boolean;
   isOwnPage: boolean;
 };
@@ -29,6 +29,12 @@ function format(value: number) {
   return formatAmountShort({ amount: value, precision: 5 });
 }
 
+// Display ETH to at most three decimal places without rounding badge inputs.
+function formatEth(value: number) {
+  if (value > 0 && value < 0.001) return '<0.001';
+  return Number(value.toFixed(3)).toString();
+}
+
 // Pixel-art glyphs are inline SVG paths: no image requests or icon packages.
 const glyphs: Record<ProfileAchievement['icon'], string> = {
   coin: 'M5 3h6v1h2v2h1v5h-1v2h-2v1H5v-1H3v-2H2V6h1V4h2z M7 5v6h2V5z',
@@ -39,6 +45,7 @@ const glyphs: Record<ProfileAchievement['icon'], string> = {
   sword: 'M12 2h2v4l-6 6-2-2z M3 8l5 5-2 2-2-2-2 2-2-2 2-2-1-1z',
   trophy: 'M4 2h8v2h3v5h-2v2h-4v2h3v2H4v-2h3v-2H3V9H1V4h3z M3 6v2h1V6z M12 6v2h1V6z',
   bolt: 'M8 1h5L9 6h4L5 15l2-6H3z',
+  people: 'M3 2h4v4H3z M9 2h4v4H9z M2 7h6v1h2V7h4v2h1v5H9v-2H7v2H1V9h1z',
 };
 
 // Keep the pixel-art silhouette, but give unlocked medals a metallic finish.
@@ -116,18 +123,20 @@ function progressLabel(badge: ProfileAchievement) {
   if (badge.metric === 'anyPaid' || badge.metric === 'anyEarned') {
     return badge.unlocked ? 'unlocked' : 'no qualifying payout yet';
   }
-  const unit = badge.metric === 'ethPaid' || badge.metric === 'ethEarned' ? ' eth' : badge.metric === 'completedBounties' ? ' completed bounties' : ' winning claims';
-  return `${format(badge.current)} / ${format(badge.target)}${unit}`;
+  const isEth = badge.metric === 'ethPaid' || badge.metric === 'ethEarned';
+  const unit = isEth ? ' eth' : badge.metric === 'completedCreatedBounties' ? ' bounties created' : badge.metric === 'completedBackedBounties' ? ' community bounties backed' : ' winning claims';
+  const formatProgress = isEth ? formatEth : format;
+  return `${formatProgress(badge.current)} / ${formatProgress(badge.target)}${unit}`;
 }
 
 
 // Badge series power the progressive details panel, but the default trophy
 // shelf should show every earned badge so unlocked counts match what people see.
 const badgeSeries: readonly (readonly string[])[] = [
-  ['funder', 'patron', 'benefactor', 'philanthropist', 'whale'],
-  ['creator', 'bounty-machine', 'bounty-legend'],
+  ['funder', 'patron', 'benefactor', 'whale'],
+  ['creator', 'bounty-machine'],
+  ['backer', 'crowdfunder', 'super-backer'],
   ['hunter', 'seasoned-hunter', 'legendary-hunter'],
-  ['professional'],
 ];
 
 function getSeries(badge: ProfileAchievement, badges: ProfileAchievement[]) {
@@ -184,7 +193,7 @@ function BadgeDetails({ badge, badges, isOwnPage, onClose }: { badge: ProfileAch
           </div>
           {isOwnPage && (
             <div className='mt-3 flex flex-wrap items-center gap-2'>
-              <Link href='/explore' className='rounded-full border border-white/30 px-3 py-1.5 hover:bg-white/10'>{badge.category === 'funding' ? 'find bounties to fund' : 'find bounties to claim'}</Link>
+              <Link href='/explore' className='rounded-full border border-white/30 px-3 py-1.5 hover:bg-white/10'>{badge.category === 'hunting' ? 'find bounties to claim' : 'find bounties to fund'}</Link>
               {badge.category === 'funding' && <span className='opacity-70'>or use the create bounty button</span>}
             </div>
           )}
@@ -214,7 +223,7 @@ function FinancialCard({ title, eth, degen, count, countLabel, accent }: { title
   return (
     <div className='min-w-0 rounded-xl border border-white/10 bg-white/5 p-3 sm:p-4 backdrop-blur-sm'>
       <div className='flex items-center gap-2 text-xs opacity-75'><span aria-hidden='true' className={`h-2 w-2 shrink-0 ${accent}`} />{title}</div>
-      <div className='mt-2 break-words text-lg sm:text-2xl font-bold leading-tight tabular-nums'>{format(eth)} <span className='text-xs font-normal opacity-70'>eth</span></div>
+      <div className='mt-2 break-words text-lg sm:text-2xl font-bold leading-tight tabular-nums'>{formatEth(eth)} <span className='text-xs font-normal opacity-70'>eth</span></div>
       {degen > 0 && <div className='mt-1 break-words text-xs opacity-75'>+ {format(degen)} degen</div>}
       <div className='mt-3 border-t border-white/10 pt-2 text-xs opacity-80'><span className='font-bold tabular-nums'>{count}</span> {countLabel}</div>
     </div>
@@ -231,14 +240,16 @@ export default function ProfileOverview({ stats, counts, loading, isOwnPage }: P
   const ethCommitted = amount(stats?.eth?.amountInContract?.amountCrypto);
   const degenCommitted = amount(stats?.degen?.amountInContract?.amountCrypto);
   const completedBounties = amount(counts?.completedBounties);
+  const completedCreatedBounties = amount(counts?.completedCreatedBounties);
+  const completedBackedBounties = amount(counts?.completedBackedBounties);
   const completedClaims = amount(counts?.completedClaims);
   const activeBounties = amount(counts?.activeBounties);
 
-  if (ethPaid === null || ethEarned === null || degenPaid === null || degenEarned === null || ethCommitted === null || degenCommitted === null || completedBounties === null || completedClaims === null || activeBounties === null) {
+  if (ethPaid === null || ethEarned === null || degenPaid === null || degenEarned === null || ethCommitted === null || degenCommitted === null || completedBounties === null || completedCreatedBounties === null || completedBackedBounties === null || completedClaims === null || activeBounties === null) {
     return <div role='status' className={`rounded-xl bg-white/5 p-5 text-center text-sm ${loading ? 'animate-pulse' : ''}`}>{loading ? 'loading profile stats…' : 'profile stats temporarily unavailable'}</div>;
   }
 
-  const badges = getProfileAchievements({ ethPaid, ethEarned, degenPaid, degenEarned, completedBounties, completedClaims });
+  const badges = getProfileAchievements({ ethPaid, ethEarned, degenPaid, degenEarned, completedCreatedBounties, completedBackedBounties, completedClaims });
   const unlocked = badges.filter((badge) => badge.unlocked).length;
   const selected = badges.find((badge) => badge.id === selectedId);
   const shelf = earnedShelf(badges);
@@ -247,12 +258,12 @@ export default function ProfileOverview({ stats, counts, loading, isOwnPage }: P
   return (
     <section aria-label='profile overview' className='space-y-3'>
       <div className='grid grid-cols-2 gap-2 lg:grid-cols-3'>
-        <FinancialCard title='lifetime paid out' eth={ethPaid} degen={degenPaid} count={completedBounties} countLabel='completed bounties' accent='bg-poidhRed' />
+        <FinancialCard title='lifetime paid out' eth={ethPaid} degen={degenPaid} count={completedBounties} countLabel='completed bounties funded' accent='bg-poidhRed' />
         <FinancialCard title='lifetime earned' eth={ethEarned} degen={degenEarned} count={completedClaims} countLabel='winning claims' accent='bg-poidhBlue' />
         <div className='col-span-2 rounded-xl border border-white/10 bg-white/5 backdrop-blur-sm lg:col-span-1'>
           <div className='min-w-0 p-3 sm:p-4'>
             <div className='text-xs opacity-75'>currently in contracts</div>
-            <div className='mt-1 break-words text-base sm:text-lg font-bold tabular-nums'>{format(ethCommitted)} <span className='text-xs font-normal opacity-70'>eth</span></div>
+            <div className='mt-1 break-words text-base sm:text-lg font-bold tabular-nums'>{formatEth(ethCommitted)} <span className='text-xs font-normal opacity-70'>eth</span></div>
             {degenCommitted > 0 && <div className='break-words text-xs opacity-75'>+ {format(degenCommitted)} degen</div>}
             <div className='mt-1 text-xs opacity-75'>{activeBounties} active bounties</div>
           </div>
@@ -272,13 +283,13 @@ export default function ProfileOverview({ stats, counts, loading, isOwnPage }: P
           </button>
         </div>
         {showAll ? (
-          <div className='mt-3 grid gap-3 lg:grid-cols-[2fr_1fr] lg:gap-5'>
-            {(['funding', 'hunting'] as const).map((category) => {
+          <div className='mt-3 grid gap-3 xl:grid-cols-[2fr_1fr_1fr] lg:gap-5'>
+            {(['funding', 'crowdfunding', 'hunting'] as const).map((category) => {
               const group = badges.filter((badge) => badge.category === category);
               return (
                 <div key={category} className='min-w-0'>
                   <div className='mb-1 flex items-center justify-between gap-2 text-[11px] opacity-75'>
-                    <span>{category === 'funding' ? 'bounty funding' : 'bounty hunting'}</span><span>{group.filter((badge) => badge.unlocked).length}/{group.length}</span>
+                    <span>{category === 'funding' ? 'bounty funding' : category === 'crowdfunding' ? 'crowdfunding' : 'bounty hunting'}</span><span>{group.filter((badge) => badge.unlocked).length}/{group.length}</span>
                   </div>
                   <div className='flex flex-wrap gap-x-1 gap-y-2'>
                     {group.map((badge) => <BadgeButton key={badge.id} badge={badge} selected={selectedId === badge.id} onSelect={() => selectBadge(badge.id)} />)}
