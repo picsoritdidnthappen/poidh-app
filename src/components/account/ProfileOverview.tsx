@@ -121,8 +121,8 @@ function progressLabel(badge: ProfileAchievement) {
 }
 
 
-// The shelf shows the highest earned badge in each series, while the full
-// collection retains every individual milestone, including DEGEN entry badges.
+// Badge series power the progressive details panel, but the default trophy
+// shelf should show every earned badge so unlocked counts match what people see.
 const badgeSeries: readonly (readonly string[])[] = [
   ['funder', 'patron', 'benefactor', 'philanthropist', 'whale'],
   ['creator', 'bounty-machine', 'bounty-legend'],
@@ -136,10 +136,7 @@ function getSeries(badge: ProfileAchievement, badges: ProfileAchievement[]) {
 }
 
 function earnedShelf(badges: ProfileAchievement[]) {
-  return badgeSeries.flatMap((series) => {
-    const earned = series.flatMap((id) => badges.filter((badge) => badge.id === id && badge.unlocked));
-    return earned.slice(-1);
-  });
+  return badges.filter((badge) => badge.unlocked);
 }
 
 function BadgeButton({ badge, selected, onSelect }: { badge: ProfileAchievement; selected: boolean; onSelect: () => void }) {
@@ -150,10 +147,10 @@ function BadgeButton({ badge, selected, onSelect }: { badge: ProfileAchievement;
       aria-label={`${badge.name}, ${badge.unlocked ? 'unlocked' : 'locked'}. ${badge.description}`}
       title={`${badge.name}: ${badge.description}`}
       onClick={onSelect}
-      className={`group flex w-[84px] shrink-0 flex-col items-center rounded-lg border px-1 py-1.5 text-center transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current sm:w-[100px] ${selected ? 'border-white/40 bg-white/10' : 'border-transparent'}`}
+      className={`group flex w-[102px] shrink-0 flex-col items-center rounded-lg border px-1.5 py-1.5 text-center transition-colors hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-current sm:w-[100px] ${selected ? 'border-white/40 bg-white/10' : 'border-transparent'}`}
     >
       <BadgeArt badge={badge} />
-      <span className={`mt-1 w-full break-words text-[11px] leading-tight ${badge.unlocked ? 'font-bold' : 'opacity-60'}`}>{badge.name}</span>
+      <span className={`mt-1 min-h-[2.6rem] w-full whitespace-normal break-normal text-[10px] leading-tight sm:text-[11px] ${badge.unlocked ? 'font-bold' : 'opacity-60'}`}>{badge.name}</span>
     </button>
   );
 }
