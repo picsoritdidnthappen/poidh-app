@@ -15,6 +15,7 @@ import { Analytics } from '@vercel/analytics/next';
 import { ThemeProvider } from '@/context/ThemeContext';
 import { WALLET_COOKIE_NAME } from '@/utils/walletCookieName';
 import ExternalLinkGate from '@/components/global/ExternalLinkGate';
+import ChristmasSnow from '@/components/global/ChristmasSnow';
 
 const APP_URL = process.env.NEXT_PUBLIC_URL || 'https://poidh.xyz';
 const APP_NAME = 'poidh';
@@ -116,11 +117,12 @@ export default function RootLayout({
               try {
                 t = localStorage.getItem('theme');
               } catch(e) {}
-              if(t !== 'light' && t !== 'dark' && t !== 'cyber') {
-                t = window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+              if(t !== 'light' && t !== 'dark' && t !== 'cyber' && t !== 'christmas') {
+                t = 'christmas';
               }
-              document.documentElement.classList.toggle('dark', t === 'dark' || t === 'cyber');
+              document.documentElement.classList.toggle('dark', t !== 'light');
               document.documentElement.classList.toggle('cyber', t === 'cyber');
+              document.documentElement.classList.toggle('christmas', t === 'christmas');
             })();`,
           }}
         />
@@ -141,6 +143,7 @@ export default function RootLayout({
         <Analytics />
         <ExternalLinkGate />
         <KonamiCamera />
+        <ChristmasSnow />
       </body>
     </html>
   );

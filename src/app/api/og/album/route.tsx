@@ -249,7 +249,45 @@ type Overview = {
   stats: { totalRewardsPaid: number | null; totalRewardsPaidWei: string; bounties: number; completed: number; claims: number; transactions: number; members: number };
   members: { address: string; pfpUrl: string | null; transactions: number }[];
   ogMembers?: { address: string; pfpUrl: string | null }[];
+  ogFallbackMembers?: string[];
 };
+
+type MosaicAvatar = { kind: 'pfp'; image: string } | { kind: 'pattern'; address: string };
+
+// Same wallet-seeded Bauhaus artwork as components/global/PatternAvatar.tsx.
+// Use a local, opaque square SVG instead of the sidebar's circular wrapper.
+// Only fixed colors and computed numbers enter the SVG; no external assets.
+function patternSvg(address: string): Buffer {
+  const palette = ['#0d0202', '#ffffff', '#ffd447', '#f15e5f', '#2a81d5'];
+  const size = 80;
+  const center = size / 2;
+  let hash = 0;
+  for (let i = 0; i < address.length; i++) {
+    hash = (hash << 5) - hash + address.charCodeAt(i);
+    hash = hash & hash;
+  }
+  hash = Math.abs(hash);
+  const digitAt = (value: number, position: number) => Math.floor(value / Math.pow(10, position)) % 10;
+  const signedOffset = (value: number, range: number, digitPosition?: number) => {
+    const magnitude = value % range;
+    return digitPosition !== undefined && digitAt(value, digitPosition) % 2 === 0 ? -magnitude : magnitude;
+  };
+  const isSquare = digitAt(hash, 2) % 2 === 0;
+  const pieces = Array.from({ length: 4 }, (_, t) => ({
+    color: palette[(hash + t) % palette.length],
+    translateX: signedOffset(hash * (t + 1), size / 2 - (t + 17), 1),
+    translateY: signedOffset(hash * (t + 1), size / 2 - (t + 17), 2),
+    rotate: signedOffset(hash * (t + 1), 360),
+  }));
+  const [, rect, circle, line] = pieces;
+  return Buffer.from(`<svg xmlns="http://www.w3.org/2000/svg" width="384" height="384" viewBox="0 0 80 80">
+    <rect width="80" height="80" fill="${pieces[0].color}"/>
+    <rect x="10" y="30" width="80" height="${isSquare ? 80 : 10}" fill="${rect.color}" transform="translate(${rect.translateX} ${rect.translateY}) rotate(${rect.rotate} ${center} ${center})"/>
+    <circle cx="40" cy="40" r="16" fill="${circle.color}" transform="translate(${circle.translateX} ${circle.translateY})"/>
+    <line x1="0" y1="40" x2="80" y2="40" stroke-width="2" stroke="${line.color}" transform="translate(${line.translateX} ${line.translateY}) rotate(${line.rotate} ${center} ${center})"/>
+  </svg>`);
+}
+
 
 async function getOverview(album: string): Promise<Overview> {
   // Use the existing canonical cached endpoint, not independent DB queries.
@@ -326,14 +364,16 @@ function getMosaicTiles(count: number, isOg: boolean) {
 }
 
 // Pre-crop using Sharp rather than depending on the OG renderer to support
-// object-fit. All inputs are PNGs already downloaded and sanitized above.
-async function buildMosaic(avatars: string[], isOg: boolean): Promise<string> {
+// object-fit. Inputs are sanitized PFP PNGs or locally generated pattern SVGs.
+async function buildMosaic(avatars: MosaicAvatar[], isOg: boolean): Promise<string> {
   const { default: sharp } = await import('sharp');
   const { width, height } = getMosaicDimensions(isOg);
   const tiles = getMosaicTiles(avatars.length, isOg);
   const layers = await Promise.all(tiles.map(async (tile, i) => {
-    const src = avatars[i];
-    const bytes = Buffer.from(src.slice(src.indexOf(',') + 1), 'base64');
+    const avatar = avatars[i];
+    const bytes = avatar.kind === 'pattern'
+      ? patternSvg(avatar.address)
+      : Buffer.from(avatar.image.slice(avatar.image.indexOf(',') + 1), 'base64');
     const input = await sharp(bytes, { limitInputPixels: 4_000_000 })
       .timeout({ seconds: 3 })
       .resize(tile.width, tile.height, { fit: 'cover', position: 'centre' })
@@ -382,24 +422,55 @@ function RichCard({ album, isOg, stats, mosaic }: { album: string; isOg: boolean
   );
 }
 
-// The backend supplies a bounded list of cached PFPs in activity order.
-// Load in batches, stopping as soon as twelve successful images are available.
-// Promise.all preserves the rank order even if downloads finish out of order.
-async function loadAlbumAvatars(overview: Overview, album: string): Promise<{ avatars: string[]; hadFailures: boolean }> {
+// Prioritize cached PFPs, preserving activity rank and the existing download
+// cap. Fill remaining slots with distinct, real members' local patterns.
+function validMemberAddress(value: unknown): string | null {
+  if (typeof value !== 'string' || !/^0x[0-9a-f]{40}$/i.test(value)) return null;
+  const address = value.toLowerCase();
+  return address === '0x0000000000000000000000000000000000000000' ? null : address;
+}
+
+async function loadAlbumAvatars(overview: Overview, album: string): Promise<{ avatars: MosaicAvatar[]; hadFailures: boolean; loadedPfps: number }> {
   const pool = Array.isArray(overview.ogMembers) ? overview.ogMembers : overview.members;
-  const candidates = pool.filter((m) => typeof m?.address === 'string' && typeof m.pfpUrl === 'string' && m.pfpUrl.length > 0).slice(0, MAX_AVATAR_CANDIDATES);
-  if (candidates.length < MIN_AVATARS) return { avatars: [], hadFailures: false };
-  const avatars: string[] = [];
+  const candidates: { address: string; pfpUrl: string }[] = [];
+  const seenCandidates = new Set<string>();
+  for (const member of pool) {
+    if (candidates.length >= MAX_AVATAR_CANDIDATES) break;
+    const address = validMemberAddress(member?.address);
+    if (!address || seenCandidates.has(address) || typeof member.pfpUrl !== 'string' || !member.pfpUrl) continue;
+    seenCandidates.add(address);
+    candidates.push({ address, pfpUrl: member.pfpUrl });
+  }
+  const target = Math.min(MAX_AVATARS, overview.stats.members);
+  const avatars: MosaicAvatar[] = [];
+  const represented = new Set<string>();
   let hadFailures = false;
-  for (let start = 0; start < candidates.length && avatars.length < MAX_AVATARS; start += AVATAR_BATCH_SIZE) {
+  for (let start = 0; start < candidates.length && avatars.length < target; start += AVATAR_BATCH_SIZE) {
     const batch = candidates.slice(start, start + AVATAR_BATCH_SIZE);
-    const loaded = await Promise.all(batch.map((m) => loadAvatar(m.pfpUrl!, `${album}:${m.address.slice(0, 6)}`)));
-    for (const image of loaded) {
+    const loaded = await Promise.all(batch.map((m) => loadAvatar(m.pfpUrl, `${album}:${m.address.slice(0, 6)}`)));
+    for (let i = 0; i < loaded.length; i++) {
+      const image = loaded[i];
       if (image === null) hadFailures = true;
-      else if (avatars.length < MAX_AVATARS) avatars.push(image);
+      else if (avatars.length < target) {
+        avatars.push({ kind: 'pfp', image });
+        represented.add(batch[i].address);
+      }
     }
   }
-  return { avatars, hadFailures };
+  const loadedPfps = avatars.length;
+  // Old cached API responses still have the sidebar's ranked member list.
+  // Use it as a compatible fallback while the updated API propagates.
+  const fallback = Array.isArray(overview.ogFallbackMembers)
+    ? overview.ogFallbackMembers
+    : overview.members.map((m) => m?.address);
+  for (const value of [...fallback, ...candidates.map((m) => m.address)]) {
+    if (avatars.length >= target) break;
+    const address = validMemberAddress(value);
+    if (!address || represented.has(address)) continue;
+    represented.add(address);
+    avatars.push({ kind: 'pattern', address });
+  }
+  return { avatars, hadFailures, loadedPfps };
 }
 
 export async function GET(request: Request) {
@@ -428,10 +499,11 @@ export async function GET(request: Request) {
     if (stats.members < 3 || BigInt(stats.totalRewardsPaidWei) < MIN_PAID_WEI) {
       return await render(<SimpleCard album={album} isOg={isOg} />, CACHE_CONTROL);
     }
-    const { avatars, hadFailures } = await loadAlbumAvatars(overview, album);
-    // Missing or broken PFPs do not produce a sparse rich card. Keep the
-    // original single-word design when fewer than three images are usable.
-    const retry = !Array.isArray(overview.ogMembers) || (hadFailures && avatars.length < MAX_AVATARS);
+    const { avatars, hadFailures, loadedPfps } = await loadAlbumAvatars(overview, album);
+    // Missing PFPs are normal. Retry sooner only for a failed download that
+    // could have filled a pattern slot, or an older cached overview response.
+    const retry = !Array.isArray(overview.ogMembers) || !Array.isArray(overview.ogFallbackMembers) ||
+      (hadFailures && loadedPfps < Math.min(MAX_AVATARS, stats.members));
     if (avatars.length < MIN_AVATARS) {
       return await render(<SimpleCard album={album} isOg={isOg} />, retry ? RETRY_CACHE : CACHE_CONTROL);
     }

@@ -2,7 +2,7 @@ export default function Logo() {
   return (
     <div className='w-[100px]'>
       <svg
-        className='w-full'
+        className='w-full overflow-visible'
         viewBox='0 0 100 38'
         fill='none'
         xmlns='http://www.w3.org/2000/svg'
@@ -80,6 +80,30 @@ export default function Logo() {
             ry='2.60009'
             transform='matrix(-1 0 0 1 52.1528 5.02832)'
             fill='url(#paint9_linear_1_10419)'
+          />
+        </g>
+        {/* Santa hat, shown only by the Christmas theme */}
+        <g className='christmas-only'>
+          <path
+            d='M3.6 11.6C3.4 6.2 6.6 1.6 11.4 1.2C15.2 0.9 17.6 4 18.4 11C13.4 9.9 8.4 10 3.6 11.6Z'
+            fill='#D62839'
+            stroke='#8E1020'
+            strokeWidth='0.5'
+          />
+          <path
+            d='M10.8 1.3C7 0.2 2.4 1.4 1.2 6.2C3 4.3 5.4 3.7 7.6 4.2Z'
+            fill='#C11C30'
+          />
+          <circle cx='1.5' cy='6.8' r='2.3' fill='#FFFFFF' />
+          <rect
+            x='2.2'
+            y='9.8'
+            width='17.8'
+            height='4'
+            rx='2'
+            fill='#FFFFFF'
+            stroke='#D5E2DC'
+            strokeWidth='0.4'
           />
         </g>
         <defs>
