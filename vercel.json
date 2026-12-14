@@ -21,5 +21,8 @@
   ],
   "git": {
     "deploymentEnabled": false
-  }
+  },
+  "buildCommand": "npx prisma generate && npx next build",
+  "installCommand": "pnpm install --frozen-lockfile",
+  "framework": "nextjs"
 }
