@@ -11,5 +11,5 @@ export function generateDynamicOGUrl({
 
   return `${baseUrl}/api/og/${type}?${new URLSearchParams(
     dataObject
-  )}&imageFormat=${imageFormat}${type === 'bounty' ? '&v=emoji-1' : ''}`;
+  )}&imageFormat=${imageFormat}${type === 'bounty' ? '&v=emoji-2' : ''}`;
 }
