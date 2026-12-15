@@ -1,5 +1,6 @@
 import BountyPreviewCard, {
   BountyPreviewData,
+  visibleContributorLimit,
 } from '@/components/og/BountyPreviewCard';
 import BountyErrorCard from '@/components/og/BountyErrorCard';
 import { ImageResponse, NextRequest } from 'next/server';
@@ -45,7 +46,7 @@ export async function GET(req: NextRequest) {
       participants: participantAddresses,
     } as BountyPreviewData;
     // Only the visible identities need enrichment, in the original rank order.
-    const visibleAddresses = [...new Set(participantAddresses)].slice(0, imageFormat === 'preview' ? 2 : 3);
+    const visibleAddresses = [...new Set(participantAddresses)].slice(0, visibleContributorLimit(imageFormat));
     const [fontData, farcasterParticipants] = await Promise.all([
       loadFont(),
       loadFarcasterParticipants(visibleAddresses),
