@@ -78,7 +78,7 @@ export default async function BountyPreviewCard({
   const width = preview ? 600 : 1200;
   const height = preview ? 400 : 630;
   const pad = preview ? 24 : 42;
-  const heroSize = preview ? 128 : 258;
+  const heroSize = preview ? 152 : 294;
   const heroLeft = width - pad - heroSize;
   const leftWidth = heroLeft - pad - (preview ? 18 : 36);
   const footerBottom = preview ? 18 : 32;
@@ -176,14 +176,13 @@ export default async function BountyPreviewCard({
           </div>
         )}
         <div style={{ width: leftWidth, flexShrink: 0, display: 'flex', fontSize: amountSize, lineHeight: 1.12, fontWeight: 600, whiteSpace: 'nowrap' }}>{fullAmount}</div>
-        <div style={{ width: width - pad * 2, flexShrink: 0, height: preview ? 38 : 62, display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+        <div style={{ width: width - pad * 2, flexShrink: 0, height: preview ? 38 : 62, display: 'flex', alignItems: 'center', justifyContent: 'flex-start' }}>
           <img src='https://poidh.xyz/Logo_poidh.svg' width={preview ? 96 : 154} height={preview ? 38 : 62} alt='POIDH Logo' style={{ objectFit: 'contain' }} />
-          {emblem && <DynamicChainIcon chain={chain.slug} size={preview ? 24 : 38} />}
         </div>
       </div>
-      <div style={{ position: 'absolute', left: heroLeft, top: preview ? 163 : 219, width: heroSize, height: heroSize, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ position: 'absolute', left: heroLeft, top: preview ? 144 : 214, width: heroSize, height: heroSize, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div style={{ position: 'absolute', width: heroSize, height: heroSize, top: 0, left: 0, borderRadius: preview ? 23 : 44, border: '1px solid rgba(255,255,255,0.30)', background: 'linear-gradient(135deg, rgba(255,255,255,0.22), rgba(255,255,255,0.035))', transform: 'rotate(8deg)', display: 'flex' }} />
-        {emblem ? <img src={emblem.image} width={Math.floor(heroSize * 0.82)} height={Math.floor(heroSize * 0.82)} alt={emblem.emoji} /> : <DynamicChainIcon chain={chain.slug} size={Math.floor(heroSize * 0.70)} />}
+        {emblem ? <img src={emblem.image} width={Math.floor(heroSize * 0.88)} height={Math.floor(heroSize * 0.88)} alt={emblem.emoji} /> : <DynamicChainIcon chain={chain.slug} size={Math.floor(heroSize * 0.76)} />}
       </div>
     </div>
   );
