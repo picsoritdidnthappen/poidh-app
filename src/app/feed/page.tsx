@@ -45,31 +45,9 @@ export default function Feed() {
       refetchOnWindowFocus: (query) => query.state.data?.pages.length === 1,
     }
   );
-  // Share the Wins tab's exact query key. Read only its first page here
-  // and leave pagination under the mixed feed's own cursor.
-  const recentWins = trpc.accounts.feedActivities.useInfiniteQuery(
-    { address, type: 'wins', chain },
-    {
-      enabled: canLoadFeed && type === 'all',
-      getNextPageParam: (lastPage) => lastPage.nextCursor,
-      staleTime: 0,
-      refetchOnWindowFocus: (query) => query.state.data?.pages.length === 1,
-    }
-  );
   const feedItems = wantsActivities
     ? (activities.data?.pages.flatMap((page) => page.items) ?? [])
     : [];
-  // Add only wins inside the range already covered by the main query.
-  // FeedTimeline deduplicates by chain, transaction and log index before
-  // merging drafts. The main query's version wins on overlap.
-  if (type === 'all' && canLoadFeed && activities.data && !recentWins.isError) {
-    const oldest = activities.hasNextPage
-      ? (feedItems[feedItems.length - 1]?.timestampMs ?? Infinity)
-      : -Infinity;
-    for (const win of recentWins.data?.pages[0]?.items ?? []) {
-      if (win.action === 'claim accepted' && win.timestampMs >= oldest) feedItems.push(win);
-    }
-  }
 
   // Keep the original notification query and wallet-specific seen key.
   const latestNotifiableActivity = trpc.accounts.activities.useQuery(
@@ -116,7 +94,6 @@ export default function Feed() {
                 <button key={item} type='button' aria-pressed={type === item} onClick={() => {
                     if (item === 'all' && type === 'all' && canLoadFeed) {
                       if (!activities.isFetching) void activities.refetch();
-                      if (!recentWins.isFetching) void recentWins.refetch();
                     } else setFilter(item);
                   }}
                   className={cn('min-w-0 h-9 rounded-full border border-white/50 px-0 sm:col-span-2 sm:px-1 text-[clamp(10px,2.85vw,12px)] tracking-tight sm:tracking-normal sm:text-sm whitespace-nowrap transition-colors hover:bg-white/10', isYouFeed && index === 4 && 'sm:col-start-2', type === item && 'bg-poidhRed !border-transparent text-white')}>
