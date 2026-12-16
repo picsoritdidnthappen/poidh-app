@@ -116,7 +116,7 @@ export default function Activity({ activity }: { activity: ActivityTx }) {
   const text = renderText();
   if (!text && !isCommentActivity) return null;
   return (
-    <div className={`w-full bg-whiteblue rounded-xl overflow-hidden border font-mono ${isWinner ? 'border-amber-400/70' : 'border-white/40'}`}>
+    <div className={`w-full min-w-0 bg-whiteblue overflow-hidden border-b font-mono ${isWinner ? 'border-amber-400/70' : 'border-white/30'}`}>
       {isCommentActivity ? (
         <div onClick={handleCommentCardClick} className='px-4 py-3 sm:px-5 sm:py-4 cursor-pointer'>
           <div className='flex items-start justify-between gap-3'>
