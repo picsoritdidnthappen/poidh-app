@@ -69,7 +69,7 @@ export default function Feed() {
   return (
     <div className='min-h-screen pb-20'>
       <div className='mx-auto w-full lg:grid lg:max-w-[1120px] lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6 lg:px-6'>
-        <main className='min-w-0 w-full lg:border-x lg:border-white/25'>
+        <main className='min-w-0 w-full lg:min-h-screen lg:border-x lg:border-white/25'>
           <div className='flex flex-col items-center gap-3 px-4 pt-5 pb-4 sm:px-10 md:pt-10 md:pb-6 border-b border-white/40 font-mono'>
             <h1 className='text-center font-bold text-xl sm:text-3xl' aria-label='feed'>📸</h1>
             <div id='feed-btn-container' className='flex rounded-full border border-white/60 p-0.5' aria-label='feed scope'>
