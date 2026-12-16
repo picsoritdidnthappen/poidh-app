@@ -1,10 +1,11 @@
+import { ArrowIcon } from '@/components/global/Icons';
 import DisplayAddress from '@/components/global/DisplayAddress';
 import { KeyboardEvent, MouseEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { getChainById } from '@/utils/config';
 import { ChainId, Claim } from '@/utils/types';
 import { useClaimMedia } from '@/hooks/useClaimMedia';
-import { ClaimMedia } from '@/components/claims/ClaimMediaParts';
+import { ClaimMedia, GenerativePlaceholder, hashString } from '@/components/claims/ClaimMediaParts';
 
 // Only these fields are used by the existing proof renderer. Preserve support
 // for pre-resolved media and complete Claim objects supplied by other callers.
@@ -35,6 +36,15 @@ export default function ClaimImageEmbed({ claim, bountyId, chainId, activityAddr
   if (!claim) return null;
   const showClaimAuthor = Boolean(claim.issuer && claim.issuer.toLowerCase() !== activityAddress?.toLowerCase());
   const placeholderSeed = `${chainId}-${claim.id}-${claim.issuer}`;
+  const hasMedia = Boolean(media.mediaUrl && !media.mediaError);
+  const showFallback = !hasMedia && (media.mediaError || !media.isLoading);
+  const showArrow = showFallback || (hasMedia && !media.isVideo);
+
+  // GenerativePlaceholder positions a 24% square in the remaining 76%.
+  // Preserve its relative position in the cropped frame, even near the edges.
+  const blockTop = 8 + ((hashString(placeholderSeed) >> 8) % 58);
+  const focusY = (blockTop / 76) * 100;
+
   function navigateToBounty() {
     if (isNavigating) return;
     setIsNavigating(true);
@@ -54,19 +64,33 @@ export default function ClaimImageEmbed({ claim, bountyId, chainId, activityAddr
   }
   return (
     <div ref={containerRef} className='w-full min-w-0'>
+      {showClaimAuthor && (
+        <div className='flex items-center gap-1 min-w-0 px-4 sm:px-5 pb-1.5 text-sm'>
+          <span className='shrink-0'>claim by</span>
+          <DisplayAddress address={claim.issuer} showPfpIfExists pfpSize={16} />
+        </div>
+      )}
       <div role='link' tabIndex={0} aria-label={`Open ${claim.title || 'claim'} bounty`} aria-busy={isNavigating}
         onClick={handleCardClick} onKeyDown={handleCardKeyDown}
         className={`relative cursor-pointer overflow-hidden transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-white/60 ${isNavigating ? 'scale-[0.99]' : 'active:scale-[0.99]'}`}>
+        <h3 className='px-4 sm:px-5 pb-2 text-base sm:text-lg font-bold leading-snug [overflow-wrap:anywhere]'>
+          {claim.title?.trim() || 'untitled claim'}
+        </h3>
         <div className='relative w-full h-[clamp(12rem,62vw,28rem)] overflow-hidden'>
-          <ClaimMedia media={media} seed={placeholderSeed} alt={claim.title || 'claim image'} />
-        </div>
-        <div className='px-4 py-3 sm:px-5'>
-          <div className='flex items-center justify-between gap-3'>
-            <h3 className='min-w-0 flex-1 text-base sm:text-lg font-bold break-words'>{claim.title || '???'}</h3>
-            <span className='text-xs opacity-70 shrink-0 whitespace-nowrap'>open →</span>
-          </div>
-          {showClaimAuthor && (
-            <div className='mt-2 text-sm flex items-center gap-1 min-w-0'><span>claim by:</span><DisplayAddress address={claim.issuer} showPfpIfExists={true} pfpSize={16} /></div>
+          {showFallback ? (
+            <div
+              className='absolute left-0 w-full aspect-square'
+              style={{ top: `${focusY}%`, transform: `translateY(-${focusY}%)` }}
+            >
+              <GenerativePlaceholder seed={placeholderSeed} />
+            </div>
+          ) : (
+            <ClaimMedia media={media} seed={placeholderSeed} alt={claim.title || 'claim image'} />
+          )}
+          {showArrow && (
+            <span aria-hidden='true' className='pointer-events-none absolute bottom-3 right-6 sm:right-7 z-10 flex rounded-full bg-black/50 text-white [&>svg]:stroke-current [&>svg]:opacity-70'>
+              <ArrowIcon />
+            </span>
           )}
         </div>
         {isNavigating && (
