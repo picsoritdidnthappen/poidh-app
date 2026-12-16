@@ -1,3 +1,4 @@
+import { ArrowIcon } from '@/components/global/Icons';
 import DisplayAddress from '@/components/global/DisplayAddress';
 import { KeyboardEvent, MouseEvent, useEffect, useRef, useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -68,6 +69,11 @@ export default function ClaimImageEmbed({ claim, bountyId, chainId, activityAddr
         </h3>
         <div className='relative w-full h-[clamp(12rem,62vw,28rem)] overflow-hidden'>
           <ClaimMedia media={media} seed={placeholderSeed} alt={claim.title || 'claim image'} />
+          {media.mediaUrl && !media.isVideo && !media.mediaError && (
+            <span aria-hidden='true' className='pointer-events-none absolute bottom-3 right-6 sm:right-7 z-10 flex rounded-full bg-black/50 text-white [&>svg]:stroke-current [&>svg]:opacity-70'>
+              <ArrowIcon />
+            </span>
+          )}
         </div>
         {isNavigating && (
           <div className='absolute inset-0 z-30 flex items-center justify-center bg-black/40 backdrop-blur-[1px] pointer-events-none'>
