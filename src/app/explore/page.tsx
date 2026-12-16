@@ -51,15 +51,16 @@ function readFilters(params: { get(name: string): string | null }): Filters {
     mode: readChoice(params.get('mode'), MODES, DEFAULTS.mode),
   };
 }
-function FilterSelect<T extends string>({ label, value, options, onChange }: {
-  label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void;
+function FilterSelect<T extends string>({ label, value, options, onChange, compact = false }: {
+  label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void; compact?: boolean;
 }) {
   return (
-    <label className='flex flex-col gap-1 min-w-0'>
-      <span className='text-xs text-white/70'>{label}</span>
-      <select aria-label={label} className={controlClass} value={value} onChange={(e) => onChange(e.target.value as T)}>
+    <label className='flex flex-col gap-1 min-w-0 relative'>
+      <span className={compact ? 'sr-only' : 'text-xs text-white/70'}>{label}</span>
+      <select aria-label={label} className={`${controlClass}${compact ? ' appearance-none !pr-9' : ''}`} value={value} onChange={(e) => onChange(e.target.value as T)}>
         {options.map(([key, text]) => <option className='bg-[#132b47] text-white' key={key} value={key}>{text}</option>)}
       </select>
+      {compact && <svg aria-hidden='true' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round' strokeLinejoin='round' className='pointer-events-none absolute right-3 top-1/2 -translate-y-1/2'><path d='m6 9 6 6 6-6' /></svg>}
     </label>
   );
 }
@@ -152,9 +153,9 @@ export default function Explore() {
 
   return (
     <div>
-      <div className='flex flex-col gap-2 pt-12 px-4 sm:px-10 border-b border-white pb-8 items-center justify-center'>
-        <h2 className='text-center font-mono mb-10'>explore {display} on poidh 🔎</h2>
-        <form className='relative w-full md:w-[50%] mb-5' onSubmit={(e) => { e.preventDefault(); setKeyword(search.trim()); }}>
+      <div className={`flex flex-col gap-2 px-4 sm:px-10 border-b border-white items-center justify-center ${display === 'bounties' ? 'pt-5 pb-4 md:pt-12 md:pb-8' : 'pt-12 pb-8'}`}>
+        <h2 className={`text-center font-mono ${display === 'bounties' ? 'mb-2 max-md:!text-lg md:mb-10' : 'mb-10'}`}>explore {display} on poidh 🔎</h2>
+        <form className={`relative w-full md:w-[50%] ${display === 'bounties' ? 'mb-1 md:mb-5' : 'mb-5'}`} onSubmit={(e) => { e.preventDefault(); setKeyword(search.trim()); }}>
           <input type='text' value={search} onChange={(e) => setSearch(e.target.value)} className='w-full h-11 pl-5 pr-12 rounded-full bg-transparent border border-white placeholder:text-slate-200 shadow-sm' placeholder='search by keyword' aria-label='search by keyword' maxLength={120} />
           <button type='submit' className='absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 bg-poidhRed rounded-full flex items-center justify-center border border-[#E6EEF3] shadow-sm' aria-label='search'><MagnifyingGlassIcon size={16} /></button>
         </form>
@@ -166,24 +167,27 @@ export default function Explore() {
             </div>
           </div>
         </div>
-        {display === 'bounties' && <div className='w-full max-w-5xl mt-5 flex flex-col items-center gap-4 font-mono'>
-          <div className='flex flex-wrap justify-center gap-2' aria-label='bounty status'>
-            {STATUSES.map((status) => <button key={status} aria-pressed={filters.status === status} onClick={() => setFilters({ ...filters, status })} className={`${pillClass} ${filters.status === status ? 'bg-poidhRed text-white border-transparent' : ''}`}>{statusLabels[status]}</button>)}
+        {display === 'bounties' && <div className='w-full max-w-5xl mt-2 md:mt-5 flex flex-col items-center gap-2 md:gap-4 font-mono'>
+          <div className='grid grid-cols-[1fr_1fr_1.3fr_.75fr] w-full gap-1.5 md:w-auto md:flex md:flex-wrap md:justify-center md:gap-2' aria-label='bounty status'>
+            {STATUSES.map((status) => <button key={status} type='button' aria-label={statusLabels[status]} aria-pressed={filters.status === status} onClick={() => setFilters({ ...filters, status })} className={`${pillClass} max-md:!px-1 max-md:!text-xs ${filters.status === status ? 'bg-poidhRed text-white border-transparent' : ''}`}><span className='md:hidden'>{status === 'open' ? 'open' : statusLabels[status]}</span><span className='hidden md:inline'>{statusLabels[status]}</span></button>)}
           </div>
           <div className='hidden md:grid grid-cols-[repeat(4,minmax(0,1fr))_auto] gap-3 items-end w-full'>
             <FilterFields filters={filters} setFilters={setFilters} />
             <button type='button' onClick={openFilters} className={pillClass}>more filters{activeCount ? ` (${activeCount})` : ''}</button>
           </div>
-          <div className='grid md:hidden grid-cols-[minmax(0,1fr)_auto] items-end gap-3 w-full'>
-            <FilterSelect label='sort by' value={filters.sort} options={sortOptions} onChange={(sort) => setFilters({ ...filters, sort })} />
-            <button type='button' onClick={openFilters} className={pillClass}>filters{activeCount ? ` (${activeCount})` : ''}</button>
+          <div className='grid md:hidden grid-cols-[minmax(0,1fr)_auto] items-center gap-2 w-full'>
+            <FilterSelect compact label='sort by' value={filters.sort} options={sortOptions} onChange={(sort) => setFilters({ ...filters, sort })} />
+            <button type='button' onClick={openFilters} className={`${pillClass} flex items-center gap-2 !px-3`}><svg aria-hidden='true' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round'><path d='M4 7h16M4 17h16' /><circle cx='9' cy='7' r='2' fill='currentColor' /><circle cx='15' cy='17' r='2' fill='currentColor' /></svg>filters{activeCount ? ` (${activeCount})` : ''}</button>
           </div>
-          <div className='flex flex-wrap justify-center items-center gap-2 text-xs'>
-            <button className={`${pillClass} !h-8 !text-xs`} onClick={() => setFilters({ ...filters, status: 'open', sort: 'highest' })}>💰 highest rewards</button>
-            <button className={`${pillClass} !h-8 !text-xs`} onClick={() => setFilters({ ...filters, status: 'open', claims: 'zero' })}>👀 no claims yet</button>
-            {filters.album && <button className={`${pillClass} !h-8 !text-xs`} onClick={() => setFilters({ ...filters, album: '' })}>album: {filters.album} ×</button>}
-            {filters.mode !== 'all' && <button className={`${pillClass} !h-8 !text-xs`} onClick={() => setFilters({ ...filters, mode: 'all' })}>{filters.mode} bounty ×</button>}
-            {(activeCount > 0 || search) && <button className='underline underline-offset-4 px-2' onClick={reset}>reset filters</button>}
+          <div className='grid grid-cols-3 w-full gap-1.5 text-xs md:flex md:w-auto md:flex-wrap md:justify-center md:items-center md:gap-2'>
+            <button aria-label='highest rewards' className={`${pillClass} max-md:!h-10 max-md:!px-1 max-md:!text-[11px] md:!h-8 md:!text-xs`} onClick={() => setFilters({ ...filters, status: 'open', sort: 'highest' })}>💰 <span className='md:hidden'>rewards</span><span className='hidden md:inline'>highest rewards</span></button>
+            <button aria-label='no claims yet' className={`${pillClass} max-md:!h-10 max-md:!px-1 max-md:!text-[11px] md:!h-8 md:!text-xs`} onClick={() => setFilters({ ...filters, status: 'open', claims: 'zero' })}>👀 <span className='md:hidden'>no claims</span><span className='hidden md:inline'>no claims yet</span></button>
+            <button aria-label='hidden gems' className={`${pillClass} max-md:!h-10 max-md:!px-1 max-md:!text-[11px] md:!h-8 md:!text-xs`} onClick={() => setFilters({ ...filters, status: 'open', sort: 'oldest', minReward: 5, claims: 'zero' })}>💎 <span className='md:hidden'>gems</span><span className='hidden md:inline'>hidden gems</span></button>
+            {(filters.album || filters.mode !== 'all' || activeCount > 0 || search) && <div className='col-span-3 flex flex-wrap items-center justify-center gap-2 min-w-0 md:contents'>
+              {filters.album && <button className={`${pillClass} !h-8 !text-xs max-w-full truncate`} onClick={() => setFilters({ ...filters, album: '' })}>album: {filters.album} ×</button>}
+              {filters.mode !== 'all' && <button className={`${pillClass} !h-8 !text-xs`} onClick={() => setFilters({ ...filters, mode: 'all' })}>{filters.mode} bounty ×</button>}
+              {(activeCount > 0 || search) && <button className='underline underline-offset-4 px-2' onClick={reset}>reset filters</button>}
+            </div>}
           </div>
         </div>}
       </div>
@@ -194,7 +198,7 @@ export default function Explore() {
           <div className='flex gap-3 justify-between mt-2'><button className={pillClass} onClick={() => setDraft(DEFAULTS)}>reset</button><button className='h-10 rounded-full bg-poidhRed text-white px-5' onClick={applyFilters}>apply filters</button></div>
         </div>
       </Dialog>
-      <div className='pt-10 pb-16'>
+      <div className={`${display === 'bounties' ? 'pt-1 md:pt-10' : 'pt-10'} pb-16`}>
         {display === 'albums' && <div className='lg:px-20 px-8'><AlbumList keyword={keyword} /></div>}
         {display === 'bounties' && (bounties.isError && !bounties.data ? <div className='text-center py-16'><p>couldn't load bounties</p><button onClick={() => bounties.refetch()} className='underline mt-3'>try again</button></div> : bounties.data ? (
           <InfiniteScroll key={JSON.stringify([keyword, filters])} loadMore={() => { if (!bounties.isFetching && bounties.hasNextPage && !bounties.isFetchNextPageError) void bounties.fetchNextPage(); }} hasMore={!!bounties.hasNextPage && !bounties.isFetching && !bounties.isFetchNextPageError} threshold={300} initialLoad={false}>
