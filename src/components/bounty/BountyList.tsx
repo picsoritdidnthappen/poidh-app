@@ -1,25 +1,24 @@
 import { motion } from 'framer-motion';
 import { cn } from '@/utils/utils';
-import BountyItem from './BountyItem';
-import { Bounty } from '@/utils/types';
+import BountyItem, { type ExploreBounty } from './BountyItem';
 import { useIsHydrating } from '@/hooks/useIsHydrating';
 
 const GRID_CLASS =
   'container list mx-auto px-5 pb-12 pt-5 flex flex-col gap-12 lg:grid lg:grid-cols-12 lg:gap-12 lg:px-0';
-
 export default function BountyList({
   bounties,
   showStatusEmoji = false,
   showChainIcon = false,
+  showExploreDetails = false,
 }: {
-  bounties: Bounty[];
+  bounties: ExploreBounty[];
   showStatusEmoji?: boolean;
   showChainIcon?: boolean;
+  showExploreDetails?: boolean;
 }) {
   // A list from the server shows straight away. Starting it at scale 0 would
   // hide the server HTML until the JS loads and plays the entrance.
   const isHydrating = useIsHydrating();
-
   if (!bounties || bounties.length === 0) {
     return (
       <div className='text-center py-20 text-white/60'>
@@ -27,7 +26,6 @@ export default function BountyList({
       </div>
     );
   }
-
   return (
     <>
       <motion.div
@@ -52,7 +50,7 @@ export default function BountyList({
               bounty.hasClaims ? 'pendingClaims' : 'noClaims',
               'bountyItem lg:col-span-4 h-full'
             )}
-            key={bounty.id}
+            key={`${bounty.chainId}:${bounty.id}`}
             variants={{
               hidden: { y: 20, opacity: 0 },
               visible: {
@@ -67,6 +65,7 @@ export default function BountyList({
               }}
               showStatusEmoji={showStatusEmoji}
               showChainIcon={showChainIcon}
+              showExploreDetails={showExploreDetails}
             />
           </motion.div>
         ))}
@@ -74,7 +73,6 @@ export default function BountyList({
     </>
   );
 }
-
 // Cards at the real cards' height, so the grid keeps its size while loading
 export function BountyListSkeleton({ count }: { count: number }) {
   return (
