@@ -101,7 +101,12 @@ export default function Activity({ activity }: { activity: ActivityTx }) {
   // vote nominations. The claim media embed below is independent of action.
   function renderText() {
     if (action === 'bounty created') return <div>created a new bounty 💰</div>;
-    if (action === 'claim created') return <div>new claim on {activity.bounty?.title ? <span><strong>{activity.bounty.title}</strong> valued at {bountyPrice} </span> : <span>bounty </span>}📸</div>;
+    if (action === 'claim created') return (
+      <div>
+        submitted a claim for{' '}
+        {activity.bounty?.title ? <strong>{activity.bounty.title}</strong> : 'a bounty'} 📸
+      </div>
+    );
     if (isWinner) return <div>a claim has been accepted for {activity.bounty?.title ? <strong>{activity.bounty.title} 🏆</strong> : 'this bounty 🏆'}</div>;
     if (action.startsWith('+') || action.startsWith('-')) {
       const isAdd = action.startsWith('+');
@@ -116,7 +121,7 @@ export default function Activity({ activity }: { activity: ActivityTx }) {
   const text = renderText();
   if (!text && !isCommentActivity) return null;
   return (
-    <div className={`w-full min-w-0 bg-whiteblue overflow-hidden border-b font-mono ${isWinner ? 'border-amber-400/70' : 'border-white/30'}`}>
+    <div className={`w-full min-w-0 bg-whiteblue overflow-hidden border-b font-mono ${isWinner ? 'border-amber-400/70' : 'border-white/[0.45]'}`}>
       {isCommentActivity ? (
         <div onClick={handleCommentCardClick} className='px-4 py-3 sm:px-5 sm:py-4 cursor-pointer'>
           <div className='flex items-start justify-between gap-3'>
@@ -160,14 +165,17 @@ export default function Activity({ activity }: { activity: ActivityTx }) {
             <div className='min-w-0 flex-1'><DisplayAddress address={actorAddress} pfpSize={36} showPfpIfExists showFallbackPfp showLoadingSkeleton /></div>{time}
           </div>
           <div className='mt-3 text-sm sm:text-base leading-relaxed break-words'>{text}</div>
-          {isWinner && activity.bounty?.amount && priceData.data && chain && activity.claim && <div className='mt-2 text-sm font-bold'>bounty value: {bountyPrice}</div>}
+          {(action === 'claim created' || isWinner) && activity.claim && activity.bounty?.amount && chain && (
+            <div className='mt-1.5 text-xs sm:text-sm opacity-80 break-words'>
+              <span aria-hidden='true'>💰</span>{' '}
+              <span className='sr-only'>bounty value </span>
+              {priceData.data ? bountyPrice : `${formatEther(BigInt(activity.bounty.amount))} ${chain.currency}`}
+            </div>
+          )}
         </div>
       )}
-      {/* Keep all existing proof cards, regardless of the activity type. */}
       {activity.claim ? (
-        <div className='border-t border-white/20'>
-          <ClaimImageEmbed claim={activity.claim} bountyId={bountyId} chainId={chainId as ChainId} activityAddress={actorAddress} />
-        </div>
+        <ClaimImageEmbed claim={activity.claim} bountyId={bountyId} chainId={chainId as ChainId} activityAddress={actorAddress} />
       ) : !isCommentActivity && bountyId != null && chain ? (
         <Link href={bountyHref} className='block mx-4 sm:mx-5 mb-4 border-l-2 border-white/35 pl-3 pr-2 py-1 hover:border-white/80 hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 transition-colors'>
           <div className='flex items-center justify-between gap-3'>
