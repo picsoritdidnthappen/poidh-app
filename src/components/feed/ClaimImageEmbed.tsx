@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { getChainById } from '@/utils/config';
 import { ChainId, Claim } from '@/utils/types';
 import { useClaimMedia } from '@/hooks/useClaimMedia';
-import { ClaimMedia } from '@/components/claims/ClaimMediaParts';
+import { ClaimMedia, GenerativePlaceholder, hashString } from '@/components/claims/ClaimMediaParts';
 
 // Only these fields are used by the existing proof renderer. Preserve support
 // for pre-resolved media and complete Claim objects supplied by other callers.
@@ -36,6 +36,15 @@ export default function ClaimImageEmbed({ claim, bountyId, chainId, activityAddr
   if (!claim) return null;
   const showClaimAuthor = Boolean(claim.issuer && claim.issuer.toLowerCase() !== activityAddress?.toLowerCase());
   const placeholderSeed = `${chainId}-${claim.id}-${claim.issuer}`;
+  const hasMedia = Boolean(media.mediaUrl && !media.mediaError);
+  const showFallback = !hasMedia && (media.mediaError || !media.isLoading);
+  const showArrow = showFallback || (hasMedia && !media.isVideo);
+
+  // GenerativePlaceholder positions a 24% square in the remaining 76%.
+  // Preserve its relative position in the cropped frame, even near the edges.
+  const blockTop = 8 + ((hashString(placeholderSeed) >> 8) % 58);
+  const focusY = (blockTop / 76) * 100;
+
   function navigateToBounty() {
     if (isNavigating) return;
     setIsNavigating(true);
@@ -68,8 +77,17 @@ export default function ClaimImageEmbed({ claim, bountyId, chainId, activityAddr
           {claim.title?.trim() || 'untitled claim'}
         </h3>
         <div className='relative w-full h-[clamp(12rem,62vw,28rem)] overflow-hidden'>
-          <ClaimMedia media={media} seed={placeholderSeed} alt={claim.title || 'claim image'} />
-          {media.mediaUrl && !media.isVideo && !media.mediaError && (
+          {showFallback ? (
+            <div
+              className='absolute left-0 w-full aspect-square'
+              style={{ top: `${focusY}%`, transform: `translateY(-${focusY}%)` }}
+            >
+              <GenerativePlaceholder seed={placeholderSeed} />
+            </div>
+          ) : (
+            <ClaimMedia media={media} seed={placeholderSeed} alt={claim.title || 'claim image'} />
+          )}
+          {showArrow && (
             <span aria-hidden='true' className='pointer-events-none absolute bottom-3 right-6 sm:right-7 z-10 flex rounded-full bg-black/50 text-white [&>svg]:stroke-current [&>svg]:opacity-70'>
               <ArrowIcon />
             </span>
