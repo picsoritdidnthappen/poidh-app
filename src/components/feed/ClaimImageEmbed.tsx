@@ -53,14 +53,14 @@ export default function ClaimImageEmbed({ claim, bountyId, chainId, activityAddr
     if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); navigateToBounty(); }
   }
   return (
-    <div ref={containerRef} className='p-2 sm:p-3'>
+    <div ref={containerRef} className='w-full min-w-0'>
       <div role='link' tabIndex={0} aria-label={`Open ${claim.title || 'claim'} bounty`} aria-busy={isNavigating}
         onClick={handleCardClick} onKeyDown={handleCardKeyDown}
-        className={`relative rounded-lg cursor-pointer overflow-hidden transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-white/60 ${isNavigating ? 'scale-[0.99]' : 'active:scale-[0.99]'}`}>
-        <div className='relative w-full h-[clamp(12rem,50vw,28rem)] rounded-lg overflow-hidden'>
+        className={`relative cursor-pointer overflow-hidden transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-white/60 ${isNavigating ? 'scale-[0.99]' : 'active:scale-[0.99]'}`}>
+        <div className='relative w-full h-[clamp(12rem,62vw,28rem)] overflow-hidden'>
           <ClaimMedia media={media} seed={placeholderSeed} alt={claim.title || 'claim image'} />
         </div>
-        <div className='px-2 py-3 sm:px-3'>
+        <div className='px-4 py-3 sm:px-5'>
           <div className='flex items-center justify-between gap-3'>
             <h3 className='min-w-0 flex-1 text-base sm:text-lg font-bold break-words'>{claim.title || '???'}</h3>
             <span className='text-xs opacity-70 shrink-0 whitespace-nowrap'>open →</span>
