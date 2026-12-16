@@ -88,7 +88,7 @@ export default function Feed() {
         <div className='flex items-center justify-center gap-3 w-full max-w-xs'>
           <select value={chain} onChange={(event) => setChain(event.target.value as FeedChain)} aria-label='filter by chain'
             className='h-9 min-w-0 flex-1 rounded-lg border border-white/40 bg-whiteblue px-3 text-xs sm:text-sm focus:outline-none focus:border-white'>
-            {FEED_CHAINS.map((id) => <option className='bg-[#132b47] text-white' key={id} value={id}>{feedChainLabels[id]}</option>)}
+            {FEED_CHAINS.filter((id) => id !== '666666666').map((id) => <option className='bg-[#132b47] text-white' key={id} value={id}>{feedChainLabels[id]}</option>)}
           </select>
           {(type !== 'all' || chain !== 'all') && <button type='button' className='text-xs underline underline-offset-4 shrink-0' onClick={() => { setFilter('all'); setChain('all'); }}>reset</button>}
         </div>
