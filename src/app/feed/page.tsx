@@ -111,7 +111,7 @@ export default function Feed() {
                 </button>
               ))}
             </div>
-            <div className='w-full max-w-[34rem] grid grid-cols-4 gap-1.5 sm:grid-cols-8' aria-label='activity type'>
+            <div className='w-[calc(100%+1rem)] sm:w-full max-w-[34rem] grid grid-cols-4 gap-1 sm:gap-1.5 sm:grid-cols-8' aria-label='activity type'>
               {FEED_TYPES.filter((item) => !isYouFeed || item !== 'drafts').map((item, index) => (
                 <button key={item} type='button' aria-pressed={type === item} onClick={() => {
                     if (item === 'all' && type === 'all' && canLoadFeed) {
@@ -119,8 +119,8 @@ export default function Feed() {
                       if (!recentWins.isFetching) void recentWins.refetch();
                     } else setFilter(item);
                   }}
-                  className={cn('min-w-0 h-9 rounded-full border border-white/50 px-0.5 sm:col-span-2 sm:px-1 text-[11px] min-[375px]:text-xs sm:text-sm whitespace-nowrap transition-colors hover:bg-white/10', isYouFeed && index === 4 && 'sm:col-start-2', type === item && 'bg-poidhRed !border-transparent text-white')}>
-                  <span className='min-[420px]:hidden'>{item}</span><span className='hidden min-[420px]:inline'>{feedTypeLabels[item]}</span>
+                  className={cn('min-w-0 h-9 rounded-full border border-white/50 px-0 sm:col-span-2 sm:px-1 text-[clamp(10px,2.85vw,12px)] tracking-tight sm:tracking-normal sm:text-sm whitespace-nowrap transition-colors hover:bg-white/10', isYouFeed && index === 4 && 'sm:col-start-2', type === item && 'bg-poidhRed !border-transparent text-white')}>
+                  {feedTypeLabels[item]}
                 </button>
               ))}
             </div>
