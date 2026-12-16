@@ -16,7 +16,7 @@ export type PublicBountyDraft = {
 export default function DraftActivity({ draft }: { draft: PublicBountyDraft }) {
   const createdAt = new Date(draft.createdAt);
   return (
-    <div className='w-full bg-whiteblue border border-white/40 rounded-xl overflow-hidden font-mono'>
+    <div className='w-full min-w-0 bg-whiteblue border-b border-white/30 overflow-hidden font-mono'>
       <div className='px-4 py-3 sm:px-5'>
         <div className='flex items-center justify-between gap-3'>
           <div className='min-w-0 flex-1'><DisplayAddress address={draft.creator} pfpSize={36} showPfpIfExists showFallbackPfp showLoadingSkeleton /></div>
