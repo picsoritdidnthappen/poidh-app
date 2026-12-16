@@ -54,20 +54,20 @@ export default function ClaimImageEmbed({ claim, bountyId, chainId, activityAddr
   }
   return (
     <div ref={containerRef} className='w-full min-w-0'>
+      {showClaimAuthor && (
+        <div className='flex items-center gap-1 min-w-0 px-4 sm:px-5 pb-1.5 text-sm'>
+          <span className='shrink-0'>claim by</span>
+          <DisplayAddress address={claim.issuer} showPfpIfExists pfpSize={16} />
+        </div>
+      )}
       <div role='link' tabIndex={0} aria-label={`Open ${claim.title || 'claim'} bounty`} aria-busy={isNavigating}
         onClick={handleCardClick} onKeyDown={handleCardKeyDown}
         className={`relative cursor-pointer overflow-hidden transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-white/60 ${isNavigating ? 'scale-[0.99]' : 'active:scale-[0.99]'}`}>
+        <h3 className='px-4 sm:px-5 pb-2 text-base sm:text-lg font-bold leading-snug [overflow-wrap:anywhere]'>
+          {claim.title?.trim() || 'untitled claim'}
+        </h3>
         <div className='relative w-full h-[clamp(12rem,62vw,28rem)] overflow-hidden'>
           <ClaimMedia media={media} seed={placeholderSeed} alt={claim.title || 'claim image'} />
-        </div>
-        <div className='px-4 py-3 sm:px-5'>
-          <div className='flex items-center justify-between gap-3'>
-            <h3 className='min-w-0 flex-1 text-base sm:text-lg font-bold break-words'>{claim.title || '???'}</h3>
-            <span className='text-xs opacity-70 shrink-0 whitespace-nowrap'>open →</span>
-          </div>
-          {showClaimAuthor && (
-            <div className='mt-2 text-sm flex items-center gap-1 min-w-0'><span>claim by:</span><DisplayAddress address={claim.issuer} showPfpIfExists={true} pfpSize={16} /></div>
-          )}
         </div>
         {isNavigating && (
           <div className='absolute inset-0 z-30 flex items-center justify-center bg-black/40 backdrop-blur-[1px] pointer-events-none'>
