@@ -108,7 +108,13 @@ export default function Activity({ activity }: { activity: ActivityTx }) {
         {activity.bounty?.title ? <strong>{activity.bounty.title}</strong> : 'a bounty'} 📸
       </div>
     );
-    if (isWinner) return <div>a claim has been accepted for {activity.bounty?.title ? <strong>{activity.bounty.title} 🏆</strong> : 'this bounty 🏆'}</div>;
+    if (isWinner) return (
+      <div>
+        a claim has been accepted for{' '}
+        {activity.bounty?.title ? <strong>{activity.bounty.title}</strong> : 'this bounty'}
+        {!activity.claim && ' 🏆'}
+      </div>
+    );
     if (action.startsWith('+') || action.startsWith('-')) {
       const isAdd = action.startsWith('+');
       const amountRaw = action.slice(1).trim();
@@ -176,7 +182,7 @@ export default function Activity({ activity }: { activity: ActivityTx }) {
         </div>
       )}
       {activity.claim ? (
-        <ClaimImageEmbed claim={activity.claim} bountyId={bountyId} chainId={chainId as ChainId} activityAddress={actorAddress} />
+        <ClaimImageEmbed claim={activity.claim} bountyId={bountyId} chainId={chainId as ChainId} activityAddress={actorAddress} isWinner={isWinner} />
       ) : !isCommentActivity && bountyId != null && chain ? (
         <Link href={bountyHref} className='block mx-4 sm:mx-5 mb-4 border-l-2 border-white/35 pl-3 pr-2 py-1 hover:border-white/80 hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 transition-colors'>
           <div className='flex items-center justify-between gap-3'>
