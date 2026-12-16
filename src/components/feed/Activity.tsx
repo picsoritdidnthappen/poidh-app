@@ -100,7 +100,7 @@ export default function Activity({ activity }: { activity: ActivityTx }) {
   // Preserve all existing rendered action types, including withdrawals and
   // vote nominations. The claim media embed below is independent of action.
   function renderText() {
-    if (action === 'bounty created') return <div>a new bounty has been created 💰</div>;
+    if (action === 'bounty created') return <div>created a new bounty 💰</div>;
     if (action === 'claim created') return <div>new claim on {activity.bounty?.title ? <span><strong>{activity.bounty.title}</strong> valued at {bountyPrice} </span> : <span>bounty </span>}📸</div>;
     if (isWinner) return <div>a claim has been accepted for {activity.bounty?.title ? <strong>{activity.bounty.title} 🏆</strong> : 'this bounty 🏆'}</div>;
     if (action.startsWith('+') || action.startsWith('-')) {
@@ -169,11 +169,11 @@ export default function Activity({ activity }: { activity: ActivityTx }) {
           <ClaimImageEmbed claim={activity.claim} bountyId={bountyId} chainId={chainId as ChainId} activityAddress={actorAddress} />
         </div>
       ) : !isCommentActivity && bountyId != null && chain ? (
-        <Link href={bountyHref} className='block border-t border-white/20 px-4 py-3 sm:px-5 hover:bg-white/5'>
+        <Link href={bountyHref} className='block mx-4 sm:mx-5 mb-4 border-l-2 border-white/35 pl-3 pr-2 py-1 hover:border-white/80 hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 transition-colors'>
           <div className='flex items-center justify-between gap-3'>
             <div className='min-w-0 flex-1'>
               <div className='font-bold text-base break-words'>{activity.bounty?.title ?? '???'}</div>
-              {activity.bounty?.amount && priceData.data && <div className='text-sm mt-2'>{bountyPrice}</div>}
+              {activity.bounty?.amount && priceData.data && <div className='text-sm mt-1 opacity-80'>{bountyPrice}</div>}
             </div>
             <span className='text-xs opacity-70 shrink-0'>open →</span>
           </div>
