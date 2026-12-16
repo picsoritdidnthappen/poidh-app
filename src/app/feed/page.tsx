@@ -38,8 +38,39 @@ export default function Feed() {
   const wantsActivities = type !== 'drafts';
   const activities = trpc.accounts.feedActivities.useInfiniteQuery(
     { address, type, chain },
-    { enabled: canLoadFeed && wantsActivities, getNextPageParam: (lastPage) => lastPage.nextCursor, staleTime: 30_000, refetchOnWindowFocus: false }
+    {
+      enabled: canLoadFeed && wantsActivities,
+      getNextPageParam: (lastPage) => lastPage.nextCursor,
+      staleTime: type === 'all' || type === 'wins' ? 0 : 30_000,
+      refetchOnWindowFocus: (query) => query.state.data?.pages.length === 1,
+    }
   );
+  // Share the Wins tab's exact query key. Read only its first page here
+  // and leave pagination under the mixed feed's own cursor.
+  const recentWins = trpc.accounts.feedActivities.useInfiniteQuery(
+    { address, type: 'wins', chain },
+    {
+      enabled: canLoadFeed && type === 'all',
+      getNextPageParam: (lastPage) => lastPage.nextCursor,
+      staleTime: 0,
+      refetchOnWindowFocus: (query) => query.state.data?.pages.length === 1,
+    }
+  );
+  const feedItems = wantsActivities
+    ? (activities.data?.pages.flatMap((page) => page.items) ?? [])
+    : [];
+  // Add only wins inside the range already covered by the main query.
+  // FeedTimeline deduplicates by chain, transaction and log index before
+  // merging drafts. The main query's version wins on overlap.
+  if (type === 'all' && canLoadFeed && activities.data && !recentWins.isError) {
+    const oldest = activities.hasNextPage
+      ? (feedItems[feedItems.length - 1]?.timestampMs ?? Infinity)
+      : -Infinity;
+    for (const win of recentWins.data?.pages[0]?.items ?? []) {
+      if (win.action === 'claim accepted' && win.timestampMs >= oldest) feedItems.push(win);
+    }
+  }
+
   // Keep the original notification query and wallet-specific seen key.
   const latestNotifiableActivity = trpc.accounts.activities.useQuery(
     { address: account.address, limit: 1, excludeOwnActivity: true },
@@ -63,7 +94,7 @@ export default function Feed() {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
   const handleLoadMore = async () => {
-    if (!activities.hasNextPage || activities.isFetchingNextPage) return;
+    if (!activities.hasNextPage || activities.isFetching) return;
     await activities.fetchNextPage();
   };
   return (
@@ -80,10 +111,15 @@ export default function Feed() {
                 </button>
               ))}
             </div>
-            <div className='w-full max-w-4xl grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap sm:justify-center' aria-label='activity type'>
-              {FEED_TYPES.filter((item) => !isYouFeed || item !== 'drafts').map((item) => (
-                <button key={item} type='button' aria-pressed={type === item} onClick={() => setFilter(item)}
-                  className={cn('min-w-0 h-9 rounded-full border border-white/50 px-0.5 sm:px-3 text-[11px] min-[375px]:text-xs sm:text-sm whitespace-nowrap transition-colors hover:bg-white/10', type === item && 'bg-poidhRed !border-transparent text-white')}>
+            <div className='w-full max-w-[34rem] grid grid-cols-4 gap-1.5 sm:grid-cols-8' aria-label='activity type'>
+              {FEED_TYPES.filter((item) => !isYouFeed || item !== 'drafts').map((item, index) => (
+                <button key={item} type='button' aria-pressed={type === item} onClick={() => {
+                    if (item === 'all' && type === 'all' && canLoadFeed) {
+                      if (!activities.isFetching) void activities.refetch();
+                      if (!recentWins.isFetching) void recentWins.refetch();
+                    } else setFilter(item);
+                  }}
+                  className={cn('min-w-0 h-9 rounded-full border border-white/50 px-0.5 sm:col-span-2 sm:px-1 text-[11px] min-[375px]:text-xs sm:text-sm whitespace-nowrap transition-colors hover:bg-white/10', isYouFeed && index === 4 && 'sm:col-start-2', type === item && 'bg-poidhRed !border-transparent text-white')}>
                   <span className='min-[420px]:hidden'>{item}</span><span className='hidden min-[420px]:inline'>{feedTypeLabels[item]}</span>
                 </button>
               ))}
@@ -106,11 +142,11 @@ export default function Feed() {
             ) : (
               <FeedTimeline
                 key={`${display}:${address ?? ''}:${type}:${chain}`}
-                activities={wantsActivities ? (activities.data?.pages.flatMap((page) => page.items) ?? []) : []}
+                activities={feedItems}
                 isYouFeed={isYouFeed} type={type} chain={chain}
                 hasNextActivity={wantsActivities && !!activities.hasNextPage}
                 nextActivityFailed={wantsActivities && activities.isFetchNextPageError}
-                isFetchingNextActivity={wantsActivities && activities.isFetchingNextPage}
+                isFetchingNextActivity={wantsActivities && activities.isFetching}
                 onLoadMoreActivity={handleLoadMore}
               />
             )}
