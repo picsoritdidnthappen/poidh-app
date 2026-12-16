@@ -5,6 +5,7 @@ import { ChainId } from '@/utils/types';
 import { addressSchema } from '../serverTypes';
 import { formatEther } from 'viem';
 import { fetchPrice } from '@/utils/utils';
+import { feedActivities } from './feedActivities';
 import {
   ARBITRUM_LAST_PRE_V3_BOUNTY,
   BASE_LAST_PRE_V3_BOUNTY,
@@ -49,6 +50,7 @@ export function convertAmount({
 }
 
 export const accountsRouter = {
+  feedActivities,
   nfts: baseProcedure
     .input(
       z.object({
