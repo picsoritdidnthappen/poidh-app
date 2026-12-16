@@ -152,7 +152,7 @@ export const generateMetadataForBounty = async ({
   const context = await getBountyOgContext(params.netname, id);
   if (!context) {
     const frame = buildFrame({
-      previewImageUrl: APP_OG_,
+      previewImageUrl: APP_OG_IMAGE_URL,
       params,
     });
 
