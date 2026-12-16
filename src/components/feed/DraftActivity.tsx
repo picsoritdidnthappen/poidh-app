@@ -24,9 +24,9 @@ export default function DraftActivity({ draft }: { draft: PublicBountyDraft }) {
         </div>
         <p className='mt-3 text-sm sm:text-base leading-relaxed'>saved a new bounty draft 📝</p>
       </div>
-      <Link href={draft.url} className='block border-t border-white/20 px-4 py-3 sm:px-5 hover:bg-white/5'>
+      <Link href={draft.url} className='block mx-4 sm:mx-5 mb-4 border-l-2 border-white/35 pl-3 pr-2 py-1 hover:border-white/80 hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 transition-colors'>
         <div className='font-bold text-base break-words'>{draft.title}</div>
-        <div className='mt-2 text-sm'>proposed: {draft.amount} {draft.currency}</div>
+        <div className='mt-1 text-sm opacity-80'>proposed: {draft.amount} {draft.currency}</div>
         <div className='mt-2 flex items-center justify-between gap-2 text-xs opacity-75'>
           <span>not funded</span><span className='shrink-0'>open →</span>
         </div>
