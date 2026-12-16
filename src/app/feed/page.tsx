@@ -68,7 +68,7 @@ export default function Feed() {
   return (
     <div className='min-h-screen pb-20'>
       <div className='flex flex-col items-center gap-3 px-4 pt-5 pb-4 sm:px-10 md:pt-10 md:pb-6 border-b border-white/40 font-mono'>
-        <h1 className='text-center font-bold text-xl sm:text-3xl'>the poidh feed 📸</h1>
+        <h1 className='text-center font-bold text-xl sm:text-3xl' aria-label='feed'>📸</h1>
         <div id='feed-btn-container' className='flex rounded-full border border-white/60 p-0.5' aria-label='feed scope'>
           {(['all', 'you'] as const).map((tab) => (
             <button key={tab} type='button' onClick={() => handleDisplayChange(tab)} aria-pressed={display === tab}
