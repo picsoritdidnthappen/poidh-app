@@ -114,18 +114,16 @@ export default function Activity({ activity }: { activity: ActivityTx }) {
   }
   const text = renderText();
   if (!text && !isCommentActivity) return null;
-  const activityLabel = isWinner ? '🏆 winner selected' : action === 'bounty created' ? '💰 new bounty' : action === 'claim created' ? '📸 new claim' : action.startsWith('+') ? '💸 funding added' : action.startsWith('-') ? '💸 funds removed' : action === 'voted' ? '🗳️ vote cast' : action.includes('submitted for vote') ? '🗳️ nominated for vote' : isReplyActivity ? '💬 new reply' : '💬 new comment';
   return (
     <div className={`w-full bg-whiteblue rounded-xl overflow-hidden border font-mono ${isWinner ? 'border-amber-400/70' : 'border-white/40'}`}>
       {isCommentActivity ? (
         <div onClick={handleCommentCardClick} className='px-4 py-3 sm:px-5 sm:py-4 cursor-pointer'>
-          <div className='flex items-center justify-between gap-2 mb-2'>
-            <span className='text-xs opacity-80'>{activityLabel}</span>{time}
-          </div>
-          <div className='text-sm sm:text-base leading-relaxed min-w-0 break-words'>
-            new comment on {activity.bounty?.title ? <Link href={bountyHref} className='hover:underline underline-offset-2'><strong>{activity.bounty.title}</strong></Link> : <span>a bounty</span>}
-            {activity.bounty?.amount && priceData.data && chain && <> valued at {bountyPrice}</>} 📸
-            {chain && <span className='ml-2 text-xs opacity-70'>{chain.name}</span>}
+          <div className='flex items-start justify-between gap-3'>
+            <div className='text-sm sm:text-base leading-relaxed min-w-0 break-words'>
+              new comment on {activity.bounty?.title ? <Link href={bountyHref} className='hover:underline underline-offset-2'><strong>{activity.bounty.title}</strong></Link> : <span>a bounty</span>}
+              {activity.bounty?.amount && priceData.data && chain && <> valued at {bountyPrice}</>} 📸
+            </div>
+            {time}
           </div>
           <div className='mt-4'>
             {isReplyActivity && activity.comment?.parent && (
@@ -160,8 +158,7 @@ export default function Activity({ activity }: { activity: ActivityTx }) {
           <div className='flex items-center justify-between gap-3'>
             <div className='min-w-0 flex-1'><DisplayAddress address={isWinner ? activity.bounty?.issuer ?? activity.address ?? '' : activity.address ?? ''} pfpSize={36} showPfpIfExists showFallbackPfp showLoadingSkeleton /></div>{time}
           </div>
-          <div className='mt-3 flex flex-wrap items-center justify-between gap-2 text-xs opacity-80'><span>{activityLabel}</span>{chain && <span>{chain.name}</span>}</div>
-          <div className='mt-2 text-sm sm:text-base leading-relaxed break-words'>{text}</div>
+          <div className='mt-3 text-sm sm:text-base leading-relaxed break-words'>{text}</div>
           {isWinner && activity.bounty?.amount && priceData.data && chain && activity.claim && <div className='mt-2 text-sm font-bold'>bounty value: {bountyPrice}</div>}
         </div>
       )}
