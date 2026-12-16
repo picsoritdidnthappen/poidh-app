@@ -1,3 +1,4 @@
+import { ArrowIcon } from '@/components/global/Icons';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
 import { FormEvent, useState } from 'react';
@@ -183,7 +184,7 @@ export default function Activity({ activity }: { activity: ActivityTx }) {
               <div className='font-bold text-base break-words'>{activity.bounty?.title ?? '???'}</div>
               {activity.bounty?.amount && priceData.data && <div className='text-sm mt-1 opacity-80'>{bountyPrice}</div>}
             </div>
-            <span className='text-xs opacity-70 shrink-0'>open →</span>
+            <span aria-hidden='true' className='flex shrink-0 self-end translate-y-[6px] opacity-70 [&>svg]:stroke-current'><ArrowIcon /></span>
           </div>
         </Link>
       ) : null}
