@@ -19,6 +19,43 @@ function getActivityKey(activity: { tx: string; index?: number | null } | undefi
   return activity ? `${activity.tx}:${activity.index ?? ''}` : null;
 }
 
+function useActivityStream(address: string | undefined, type: FeedType, chain: FeedChain, enabled: boolean) {
+  return trpc.accounts.feedActivities.useInfiniteQuery(
+    { address, type, chain },
+    {
+      enabled,
+      getNextPageParam: (lastPage) => lastPage.nextCursor,
+      staleTime: type === 'all' || type === 'wins' ? 0 : 30_000,
+      refetchOnWindowFocus: (query) => query.state.data?.pages.length === 1,
+    }
+  );
+}
+
+// Each chain owns its cursor. Only emit the time range covered by every
+// unfinished stream. A quiet chain can keep its older rows cached for later.
+function mergeActivityStreams(streams: ReturnType<typeof useActivityStream>[]) {
+  const sources = streams.map((query) => {
+    const pages = query.data?.pages ?? [];
+    const cursor = pages[pages.length - 1]?.nextCursor;
+    return { query, pages, boundary: cursor?.timestampMs ?? -Infinity };
+  });
+  const through = Math.max(...sources.map(s => s.boundary));
+  const pending = sources.filter(s => s.query.hasNextPage && s.boundary === through);
+  const items = sources.flatMap(s => s.pages.flatMap(page => page.items))
+    .filter(item => item.timestampMs >= through)
+    .sort((a, b) => b.timestampMs - a.timestampMs || b.chainId - a.chainId);
+  return {
+    items,
+    isLoading: streams.some(q => q.isLoading),
+    initialError: streams.some(q => q.isError && !q.data),
+    isFetching: streams.some(q => q.isFetching),
+    hasNextPage: pending.length > 0,
+    isFetchNextPageError: pending.some(s => s.query.isFetchNextPageError),
+    refetch: () => Promise.all(streams.map(q => q.refetch())),
+    fetchNextPage: () => Promise.all(pending.map(s => s.query.fetchNextPage())),
+  };
+}
+
 export default function Feed() {
   const router = useRouter();
   const pathname = usePathname();
@@ -36,18 +73,15 @@ export default function Feed() {
   const canLoadFeed = !isYouFeed || !!account.address;
   const address = isYouFeed ? account.address : undefined;
   const wantsActivities = type !== 'drafts';
-  const activities = trpc.accounts.feedActivities.useInfiniteQuery(
-    { address, type, chain },
-    {
-      enabled: canLoadFeed && wantsActivities,
-      getNextPageParam: (lastPage) => lastPage.nextCursor,
-      staleTime: type === 'all' || type === 'wins' ? 0 : 30_000,
-      refetchOnWindowFocus: (query) => query.state.data?.pages.length === 1,
-    }
-  );
-  const feedItems = wantsActivities
-    ? (activities.data?.pages.flatMap((page) => page.items) ?? [])
-    : [];
+  const combineChains = !isYouFeed && type === 'all' && chain === 'all';
+  const single = useActivityStream(address, type, chain, canLoadFeed && wantsActivities && !combineChains);
+  const base = useActivityStream(undefined, 'all', '8453', combineChains);
+  const arbitrum = useActivityStream(undefined, 'all', '42161', combineChains);
+  const ethereum = useActivityStream(undefined, 'all', '1', combineChains);
+  // Preserve historical Degen entries even though its filter is retired.
+  const degen = useActivityStream(undefined, 'all', '666666666', combineChains);
+  const activities = mergeActivityStreams(combineChains ? [base, arbitrum, ethereum, degen] : [single]);
+  const feedItems = wantsActivities ? activities.items : [];
 
   // Keep the original notification query and wallet-specific seen key.
   const latestNotifiableActivity = trpc.accounts.activities.useQuery(
@@ -114,7 +148,7 @@ export default function Feed() {
               <div className='text-white/60 text-center py-8'>Please connect your wallet to see your activities</div>
             ) : wantsActivities && activities.isLoading ? (
               <FeedLoader />
-            ) : wantsActivities && activities.isError && !activities.data ? (
+            ) : wantsActivities && activities.initialError ? (
               <div className='text-center py-8'>Error loading activities. <button onClick={() => activities.refetch()} className='underline'>retry</button></div>
             ) : (
               <FeedTimeline
