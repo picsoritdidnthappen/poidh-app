@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { cn } from '@/utils/utils';
 import { EarthIcon, YouIcon } from '@/components/global/Icons';
 import FeedTimeline from '@/components/feed/FeedTimeline';
+import FeedTrendingSidebar from '@/components/feed/FeedTrendingSidebar';
 import { trpc } from '@/trpc/client';
 import { useAccount } from 'wagmi';
 import Navbar from '@/components/global/Navbar';
@@ -67,49 +68,54 @@ export default function Feed() {
   };
   return (
     <div className='min-h-screen pb-20'>
-      <div className='flex flex-col items-center gap-3 px-4 pt-5 pb-4 sm:px-10 md:pt-10 md:pb-6 border-b border-white/40 font-mono'>
-        <h1 className='text-center font-bold text-xl sm:text-3xl' aria-label='feed'>📸</h1>
-        <div id='feed-btn-container' className='flex rounded-full border border-white/60 p-0.5' aria-label='feed scope'>
-          {(['all', 'you'] as const).map((tab) => (
-            <button key={tab} type='button' onClick={() => handleDisplayChange(tab)} aria-pressed={display === tab}
-              className={cn('h-9 px-6 rounded-full flex items-center justify-center gap-2 text-sm transition-colors', display === tab ? 'bg-poidhRed text-white' : 'hover:bg-white/10')}>
-              {tab === 'all' ? <EarthIcon size={16} /> : <YouIcon size={16} />}{tab}
-            </button>
-          ))}
-        </div>
-        <div className='w-full max-w-4xl grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap sm:justify-center' aria-label='activity type'>
-          {FEED_TYPES.filter((item) => !isYouFeed || item !== 'drafts').map((item) => (
-            <button key={item} type='button' aria-pressed={type === item} onClick={() => setFilter(item)}
-              className={cn('min-w-0 h-9 rounded-full border border-white/50 px-0.5 sm:px-3 text-[11px] min-[375px]:text-xs sm:text-sm whitespace-nowrap transition-colors hover:bg-white/10', type === item && 'bg-poidhRed !border-transparent text-white')}>
-              <span className='min-[420px]:hidden'>{item}</span><span className='hidden min-[420px]:inline'>{feedTypeLabels[item]}</span>
-            </button>
-          ))}
-        </div>
-        <div className='flex items-center justify-center gap-3 w-full max-w-xs'>
-          <select value={chain} onChange={(event) => setChain(event.target.value as FeedChain)} aria-label='filter by chain'
-            className='h-9 min-w-0 flex-1 rounded-lg border border-white/40 bg-whiteblue px-3 text-xs sm:text-sm focus:outline-none focus:border-white'>
-            {FEED_CHAINS.filter((id) => id !== '666666666').map((id) => <option className='bg-[#132b47] text-white' key={id} value={id}>{feedChainLabels[id]}</option>)}
-          </select>
-          {(type !== 'all' || chain !== 'all') && <button type='button' className='text-xs underline underline-offset-4 shrink-0' onClick={() => { setFilter('all'); setChain('all'); }}>reset</button>}
-        </div>
-      </div>
-      <div className='w-full max-w-3xl mx-auto px-3 sm:px-5 py-4 sm:py-6'>
-        {!canLoadFeed ? (
-          <div className='text-white/60 text-center py-8'>Please connect your wallet to see your activities</div>
-        ) : wantsActivities && activities.isLoading ? (
-          <FeedLoader />
-        ) : wantsActivities && activities.isError && !activities.data ? (
-          <div className='text-center py-8'>Error loading activities. <button onClick={() => activities.refetch()} className='underline'>retry</button></div>
-        ) : (
-          <FeedTimeline
-            key={`${display}:${address ?? ''}:${type}:${chain}`}
-            activities={wantsActivities ? (activities.data?.pages.flatMap((page) => page.items) ?? []) : []}
-            isYouFeed={isYouFeed} type={type} chain={chain}
-            hasNextActivity={wantsActivities && !!activities.hasNextPage}
-            isFetchingNextActivity={wantsActivities && activities.isFetchingNextPage}
-            onLoadMoreActivity={handleLoadMore}
-          />
-        )}
+      <div className='mx-auto w-full lg:grid lg:max-w-[1120px] lg:grid-cols-[minmax(0,1fr)_320px] lg:items-start lg:gap-6 lg:px-6'>
+        <main className='min-w-0 w-full lg:border-x lg:border-white/25'>
+          <div className='flex flex-col items-center gap-3 px-4 pt-5 pb-4 sm:px-10 md:pt-10 md:pb-6 border-b border-white/40 font-mono'>
+            <h1 className='text-center font-bold text-xl sm:text-3xl' aria-label='feed'>📸</h1>
+            <div id='feed-btn-container' className='flex rounded-full border border-white/60 p-0.5' aria-label='feed scope'>
+              {(['all', 'you'] as const).map((tab) => (
+                <button key={tab} type='button' onClick={() => handleDisplayChange(tab)} aria-pressed={display === tab}
+                  className={cn('h-9 px-6 rounded-full flex items-center justify-center gap-2 text-sm transition-colors', display === tab ? 'bg-poidhRed text-white' : 'hover:bg-white/10')}>
+                  {tab === 'all' ? <EarthIcon size={16} /> : <YouIcon size={16} />}{tab}
+                </button>
+              ))}
+            </div>
+            <div className='w-full max-w-4xl grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap sm:justify-center' aria-label='activity type'>
+              {FEED_TYPES.filter((item) => !isYouFeed || item !== 'drafts').map((item) => (
+                <button key={item} type='button' aria-pressed={type === item} onClick={() => setFilter(item)}
+                  className={cn('min-w-0 h-9 rounded-full border border-white/50 px-0.5 sm:px-3 text-[11px] min-[375px]:text-xs sm:text-sm whitespace-nowrap transition-colors hover:bg-white/10', type === item && 'bg-poidhRed !border-transparent text-white')}>
+                  <span className='min-[420px]:hidden'>{item}</span><span className='hidden min-[420px]:inline'>{feedTypeLabels[item]}</span>
+                </button>
+              ))}
+            </div>
+            <div className='flex items-center justify-center gap-3 w-full max-w-xs'>
+              <select value={chain} onChange={(event) => setChain(event.target.value as FeedChain)} aria-label='filter by chain'
+                className='h-9 min-w-0 flex-1 rounded-lg border border-white/40 bg-whiteblue px-3 text-xs sm:text-sm focus:outline-none focus:border-white'>
+                {FEED_CHAINS.filter((id) => id !== '666666666').map((id) => <option className='bg-[#132b47] text-white' key={id} value={id}>{feedChainLabels[id]}</option>)}
+              </select>
+              {(type !== 'all' || chain !== 'all') && <button type='button' className='text-xs underline underline-offset-4 shrink-0' onClick={() => { setFilter('all'); setChain('all'); }}>reset</button>}
+            </div>
+          </div>
+          <div className='w-full min-w-0'>
+            {!canLoadFeed ? (
+              <div className='text-white/60 text-center py-8'>Please connect your wallet to see your activities</div>
+            ) : wantsActivities && activities.isLoading ? (
+              <FeedLoader />
+            ) : wantsActivities && activities.isError && !activities.data ? (
+              <div className='text-center py-8'>Error loading activities. <button onClick={() => activities.refetch()} className='underline'>retry</button></div>
+            ) : (
+              <FeedTimeline
+                key={`${display}:${address ?? ''}:${type}:${chain}`}
+                activities={wantsActivities ? (activities.data?.pages.flatMap((page) => page.items) ?? []) : []}
+                isYouFeed={isYouFeed} type={type} chain={chain}
+                hasNextActivity={wantsActivities && !!activities.hasNextPage}
+                isFetchingNextActivity={wantsActivities && activities.isFetchingNextPage}
+                onLoadMoreActivity={handleLoadMore}
+              />
+            )}
+          </div>
+        </main>
+        <FeedTrendingSidebar />
       </div>
       <Navbar type='bounty' />
     </div>
