@@ -6,6 +6,7 @@ import Header from '@/components/layout/Header';
 import WebMcpTools from '@/components/global/WebMcpTools';
 import sdk from '@farcaster/frame-sdk';
 import { sdk as miniAppSdk } from '@farcaster/miniapp-sdk';
+import useExploreScroll from '@/hooks/useExploreScroll';
 
 const REJECT_KEY = 'miniapp:add:rejected';
 
@@ -15,6 +16,7 @@ export default function ClientLayout({
   children: React.ReactNode;
 }) {
   const pathname = usePathname();
+  useExploreScroll(pathname);
   const shouldShowHeader = !pathname?.includes('/frames');
   const [isLoaded, setIsLoaded] = useState(false);
 

@@ -615,7 +615,7 @@ export const generateMetadaForExplorePage = (): Metadata => {
     other: {
       'fc:frame': JSON.stringify({
         version: 'next',
-        imageUrl: APP_OG_IMAGE_URL,
+        imageUrl: `${APP_URL}/explore/miniapp-image?v=1`,
         button: {
           title: 'explore poidh',
           action: {

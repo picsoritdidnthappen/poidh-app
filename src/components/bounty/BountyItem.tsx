@@ -47,9 +47,6 @@ export default function BountyItem({
     return '💰';
   };
   const status = bounty.isCanceled ? 'canceled' : !bounty.inProgress ? 'completed' : bounty.isVoting ? 'voting' : 'accepting claims';
-  const date = typeof bounty.createdAt === 'number' && Number.isFinite(bounty.createdAt)
-    ? new Date(bounty.createdAt * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
-    : '';
   return (
     <Link
       href={`/${chain.slug}/bounty/${bounty.id}`}
@@ -90,11 +87,6 @@ export default function BountyItem({
               <div className='flex items-center gap-2 min-w-0'>
                 <span className='shrink-0'>{status}</span>
                 {typeof bounty.claimCount === 'number' && <><span aria-hidden='true'>·</span><span className='shrink-0'>{bounty.claimCount} {bounty.claimCount === 1 ? 'claim' : 'claims'}</span></>}
-              </div>
-              <div className='flex items-center gap-2 min-w-0'>
-                {bounty.album && <span className='truncate' title={bounty.album}>📸 {bounty.album}</span>}
-                {bounty.album && date && <span aria-hidden='true'>·</span>}
-                {date && <span className='shrink-0'>{date}</span>}
               </div>
             </div>
           )}
