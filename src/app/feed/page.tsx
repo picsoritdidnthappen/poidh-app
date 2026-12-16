@@ -109,6 +109,7 @@ export default function Feed() {
                 activities={wantsActivities ? (activities.data?.pages.flatMap((page) => page.items) ?? []) : []}
                 isYouFeed={isYouFeed} type={type} chain={chain}
                 hasNextActivity={wantsActivities && !!activities.hasNextPage}
+                nextActivityFailed={wantsActivities && activities.isFetchNextPageError}
                 isFetchingNextActivity={wantsActivities && activities.isFetchingNextPage}
                 onLoadMoreActivity={handleLoadMore}
               />
