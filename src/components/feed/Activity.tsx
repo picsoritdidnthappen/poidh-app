@@ -50,6 +50,7 @@ export default function Activity({ activity }: { activity: ActivityTx }) {
   const isCommentActivity = action === 'comment created' || action === 'reply created';
   const isReplyActivity = action === 'reply created';
   const isWinner = action === 'claim accepted';
+  const actorAddress = isWinner ? activity.bounty?.issuer ?? activity.address ?? '' : activity.address ?? '';
   const bountyHref = chain && bountyId != null ? `/${chain.slug}/bounty/${bountyId}${isCommentActivity && activity.comment?.id ? `#comment-${activity.comment.id}` : ''}` : '#';
   const commentMutation = trpc.comments.comment.useMutation({
     onSuccess: async () => {
@@ -156,7 +157,7 @@ export default function Activity({ activity }: { activity: ActivityTx }) {
       ) : (
         <div className='px-4 py-3 sm:px-5 sm:py-4'>
           <div className='flex items-center justify-between gap-3'>
-            <div className='min-w-0 flex-1'><DisplayAddress address={isWinner ? activity.bounty?.issuer ?? activity.address ?? '' : activity.address ?? ''} pfpSize={36} showPfpIfExists showFallbackPfp showLoadingSkeleton /></div>{time}
+            <div className='min-w-0 flex-1'><DisplayAddress address={actorAddress} pfpSize={36} showPfpIfExists showFallbackPfp showLoadingSkeleton /></div>{time}
           </div>
           <div className='mt-3 text-sm sm:text-base leading-relaxed break-words'>{text}</div>
           {isWinner && activity.bounty?.amount && priceData.data && chain && activity.claim && <div className='mt-2 text-sm font-bold'>bounty value: {bountyPrice}</div>}
@@ -165,7 +166,7 @@ export default function Activity({ activity }: { activity: ActivityTx }) {
       {/* Keep all existing proof cards, regardless of the activity type. */}
       {activity.claim ? (
         <div className='border-t border-white/20'>
-          <ClaimImageEmbed claim={activity.claim} bountyId={bountyId} chainId={chainId as ChainId} />
+          <ClaimImageEmbed claim={activity.claim} bountyId={bountyId} chainId={chainId as ChainId} activityAddress={actorAddress} />
         </div>
       ) : !isCommentActivity && bountyId != null && chain ? (
         <Link href={bountyHref} className='block border-t border-white/20 px-4 py-3 sm:px-5 hover:bg-white/5'>
