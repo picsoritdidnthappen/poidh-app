@@ -152,7 +152,7 @@ export const generateMetadataForBounty = async ({
   const context = await getBountyOgContext(params.netname, id);
   if (!context) {
     const frame = buildFrame({
-      previewImageUrl: APP_OG_IMAGE_URL,
+      previewImageUrl: APP_OG_,
       params,
     });
 
@@ -615,7 +615,7 @@ export const generateMetadaForExplorePage = (): Metadata => {
     other: {
       'fc:frame': JSON.stringify({
         version: 'next',
-        imageUrl: APP_OG_IMAGE_URL,
+        imageUrl: `${APP_URL}/explore/miniapp-image?v=1`,
         button: {
           title: 'explore poidh',
           action: {
