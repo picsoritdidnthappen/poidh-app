@@ -10,7 +10,7 @@ import { ClaimMedia, GenerativePlaceholder, hashString } from '@/components/clai
 // Only these fields are used by the existing proof renderer. Preserve support
 // for pre-resolved media and complete Claim objects supplied by other callers.
 type ClaimWithMedia = Pick<Claim, 'id' | 'title' | 'url' | 'issuer'> & { mediaUrl?: string | null };
-export default function ClaimImageEmbed({ claim, bountyId, chainId, activityAddress }: { claim: ClaimWithMedia; bountyId: number; chainId: ChainId; activityAddress?: string }) {
+export default function ClaimImageEmbed({ claim, bountyId, chainId, activityAddress, isWinner = false }: { claim: ClaimWithMedia; bountyId: number; chainId: ChainId; activityAddress?: string; isWinner?: boolean }) {
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement>(null);
   const [shouldLoadMedia, setShouldLoadMedia] = useState(false);
@@ -64,7 +64,18 @@ export default function ClaimImageEmbed({ claim, bountyId, chainId, activityAddr
   }
   return (
     <div ref={containerRef} className='w-full min-w-0'>
-      {showClaimAuthor && (
+      {isWinner ? (
+        <div className='flex items-center gap-2 min-w-0 px-4 sm:px-5 pb-1.5 text-sm'>
+          <span className='inline-flex shrink-0 items-center gap-1 rounded-full bg-[#ffda77] px-2 py-0.5 text-xs font-bold text-[#503817]'>
+            <span aria-hidden='true'>🏆</span> winner
+          </span>
+          {claim.issuer && (
+            <div className='min-w-0 flex items-center'>
+              <DisplayAddress address={claim.issuer} showPfpIfExists pfpSize={16} />
+            </div>
+          )}
+        </div>
+      ) : showClaimAuthor && (
         <div className='flex items-center gap-1 min-w-0 px-4 sm:px-5 pb-1.5 text-sm'>
           <span className='shrink-0'>claim by</span>
           <DisplayAddress address={claim.issuer} showPfpIfExists pfpSize={16} />
