@@ -89,7 +89,7 @@ export default function FeedTimeline({ activities, isYouFeed, type = 'all', chai
       {includeDrafts && publicDrafts.isError && <div className='text-center text-sm text-white/60 py-3'>Draft activity is temporarily unavailable{type === 'all' ? '; showing onchain activity' : ''}. <button className='underline' onClick={() => publicDrafts.refetch()}>retry</button></div>}
       {visible.length === 0 && !hasMore && !(type === 'drafts' && publicDrafts.isError) && <div className='text-white/60 text-center py-8'>No matching recent activity</div>}
       <InfiniteScroll loadMore={loadMore} hasMore={hasMore && !loadingNext} loader={<div key='loader' className='animate-pulse text-center py-4 text-white/60'>Loading more...</div>} threshold={500}>
-        <div className='w-full flex flex-col items-center gap-3 sm:gap-4'>
+        <div className='w-full flex flex-col items-stretch gap-0'>
           {visible.map((item) => item.kind === 'draft' ? <DraftActivity key={item.key} draft={item.draft} /> : <Activity key={item.key} activity={item.activity} />)}
         </div>
       </InfiniteScroll>
