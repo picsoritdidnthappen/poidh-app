@@ -11,8 +11,7 @@ import { leaderboardRouter } from './routers/leaderboard';
 import { neynarRouter } from './routers/neynar';
 import { web3Router } from './routers/web3';
 import { zkpassportRouter } from './routers/zkpassport';
-import { ideasRouter } from './routers/ideas';
-
+import { exploreRouter } from './routers/explore';
 export const appRouter = createTRPCRouter({
   bounties: bountiesRouter,
   claims: claimsRouter,
@@ -26,7 +25,7 @@ export const appRouter = createTRPCRouter({
   web3: web3Router,
   users: usersRouter,
   zkpassport: zkpassportRouter,
-  ideas: ideasRouter,
+  explore: exploreRouter,
 });
 
 export type AppRouter = typeof appRouter;
