@@ -9,14 +9,24 @@ import DisplayAddress from '@/components/global/DisplayAddress';
 import { getChainById } from '@/utils/config';
 import { Bounty } from '@/utils/types';
 
+// Optional fields are supplied by explore only; other card lists keep their layout.
+export type ExploreBounty = Bounty & {
+  claimCount?: number;
+  album?: string | null;
+  createdAt?: unknown;
+  isVoting?: boolean;
+};
+
 export default function BountyItem({
   bounty,
   showStatusEmoji = false,
   showChainIcon = false,
+  showExploreDetails = false,
 }: {
-  bounty: Bounty;
+  bounty: ExploreBounty;
   showStatusEmoji?: boolean;
   showChainIcon?: boolean;
+  showExploreDetails?: boolean;
 }) {
   const chain = getChainById({
     chainId: bounty.chainId,
@@ -30,14 +40,16 @@ export default function BountyItem({
     currency: chain.currency,
     precision: 5,
   });
-
   const getStatusEmoji = () => {
     if (bounty.isCanceled) return '❌';
     if (bounty.inProgress === false) return '✅';
 
     return '💰';
   };
-
+  const status = bounty.isCanceled ? 'canceled' : !bounty.inProgress ? 'completed' : bounty.isVoting ? 'voting' : 'accepting claims';
+  const date = typeof bounty.createdAt === 'number' && Number.isFinite(bounty.createdAt)
+    ? new Date(bounty.createdAt * 1000).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
+    : '';
   return (
     <Link
       href={`/${chain.slug}/bounty/${bounty.id}`}
@@ -46,13 +58,11 @@ export default function BountyItem({
       <div className='relative p-[2px] rounded-xl h-full'>
         <div className='p-5 flex flex-col relative z-20 h-full lg:col-span-4'>
           <div className='z-[-1] absolute w-full h-full left-0 top-0 borderBox rounded-[6px] bg-whiteblue' />
-
           {showStatusEmoji && (
             <div className='absolute top-4 right-4 z-30 text-xl'>
               {getStatusEmoji()}
             </div>
           )}
-
           {/* Creator */}
           <div
             className={`h-5 mb-3 min-w-0 font-mono text-sm font-semibold opacity-80 ${
@@ -68,7 +78,6 @@ export default function BountyItem({
               linkToProfile={false}
             />
           </div>
-
           {/* Title always reserves exactly two lines */}
           <h3
             className='font-mono text-base sm:text-lg font-bold leading-snug normal-case text-left line-clamp-2 h-[44px] sm:h-[50px] overflow-hidden flex-shrink-0'
@@ -76,7 +85,19 @@ export default function BountyItem({
           >
             {bounty.title}
           </h3>
-
+          {showExploreDetails && (
+            <div className='mt-2 flex flex-col gap-1 text-xs opacity-80 font-mono min-w-0 flex-shrink-0'>
+              <div className='flex items-center gap-2 min-w-0'>
+                <span className='shrink-0'>{status}</span>
+                {typeof bounty.claimCount === 'number' && <><span aria-hidden='true'>·</span><span className='shrink-0'>{bounty.claimCount} {bounty.claimCount === 1 ? 'claim' : 'claims'}</span></>}
+              </div>
+              <div className='flex items-center gap-2 min-w-0'>
+                {bounty.album && <span className='truncate' title={bounty.album}>📸 {bounty.album}</span>}
+                {bounty.album && date && <span aria-hidden='true'>·</span>}
+                {date && <span className='shrink-0'>{date}</span>}
+              </div>
+            </div>
+          )}
           {/* Description takes the remaining available space */}
           <div
             className='mt-3 flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y pr-2'
@@ -90,13 +111,11 @@ export default function BountyItem({
               {stripMarkdown(bounty.description)}
             </p>
           </div>
-
           {/* Reward */}
           <div className='mt-5 flex-shrink-0 flex items-center justify-between gap-3'>
             <div className='min-w-0 font-mono text-xl font-bold leading-none tracking-tight whitespace-nowrap'>
               {rewardDisplay}
             </div>
-
             {showChainIcon && (
               <div className='flex-shrink-0'>
                 <DynamicChainIcon
