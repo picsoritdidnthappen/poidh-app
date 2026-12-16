@@ -25,6 +25,11 @@ export async function GET(request: Request) {
     return NextResponse.json({ error: 'Invalid offset' }, { status: 400 });
   }
 
+  const chainFilter = url.searchParams.get('chain');
+  if (chainFilter !== null && chainFilter !== 'mainnet' && chainFilter !== 'base' && chainFilter !== 'arbitrum') {
+    return NextResponse.json({ error: 'Invalid chain' }, { status: 400 });
+  }
+
   const jwt = process.env.PINATA_DRAFTS_READ_JWT?.trim();
   if (!jwt) {
     console.error('Recent drafts: Pinata read JWT is not configured');
@@ -43,6 +48,7 @@ export async function GET(request: Request) {
     'metadata[keyvalues]',
     JSON.stringify({
       type: { value: 'bounty-draft', op: 'eq' },
+      ...(chainFilter ? { chain: { value: chainFilter, op: 'eq' } } : {}),
     })
   );
 
@@ -86,6 +92,7 @@ export async function GET(request: Request) {
         typeof creator !== 'string' || !ADDRESS_PATTERN.test(creator) ||
         typeof title !== 'string' || !title.trim() ||
         (chain !== 'mainnet' && chain !== 'base' && chain !== 'arbitrum') ||
+        (chainFilter !== null && chainFilter !== chain) ||
         typeof amount !== 'string' ||
         typeof createdAt !== 'string' || !Number.isFinite(Date.parse(createdAt))
       ) return [];
