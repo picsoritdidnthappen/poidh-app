@@ -9,7 +9,7 @@ import { ClaimMedia } from '@/components/claims/ClaimMediaParts';
 // Only these fields are used by the existing proof renderer. Preserve support
 // for pre-resolved media and complete Claim objects supplied by other callers.
 type ClaimWithMedia = Pick<Claim, 'id' | 'title' | 'url' | 'issuer'> & { mediaUrl?: string | null };
-export default function ClaimImageEmbed({ claim, bountyId, chainId }: { claim: ClaimWithMedia; bountyId: number; chainId: ChainId }) {
+export default function ClaimImageEmbed({ claim, bountyId, chainId, activityAddress }: { claim: ClaimWithMedia; bountyId: number; chainId: ChainId; activityAddress?: string }) {
   const router = useRouter();
   const containerRef = useRef<HTMLDivElement>(null);
   const [shouldLoadMedia, setShouldLoadMedia] = useState(false);
@@ -33,6 +33,7 @@ export default function ClaimImageEmbed({ claim, bountyId, chainId }: { claim: C
   }, []);
   const media = useClaimMedia(mediaSource, shouldLoadMedia);
   if (!claim) return null;
+  const showClaimAuthor = Boolean(claim.issuer && claim.issuer.toLowerCase() !== activityAddress?.toLowerCase());
   const placeholderSeed = `${chainId}-${claim.id}-${claim.issuer}`;
   function navigateToBounty() {
     if (isNavigating) return;
@@ -60,11 +61,13 @@ export default function ClaimImageEmbed({ claim, bountyId, chainId }: { claim: C
           <ClaimMedia media={media} seed={placeholderSeed} alt={claim.title || 'claim image'} />
         </div>
         <div className='px-2 py-3 sm:px-3'>
-          <h3 className='text-base sm:text-lg font-bold break-words'>{claim.title || '???'}</h3>
-          <div className='mt-2 text-sm flex items-center justify-between gap-2'>
-            <div className='flex items-center gap-1 min-w-0'><span>issuer:</span><DisplayAddress address={claim.issuer || '???'} showPfpIfExists={true} pfpSize={16} /></div>
-            <span className='text-xs opacity-70 shrink-0'>open →</span>
+          <div className='flex items-center justify-between gap-3'>
+            <h3 className='min-w-0 flex-1 text-base sm:text-lg font-bold break-words'>{claim.title || '???'}</h3>
+            <span className='text-xs opacity-70 shrink-0 whitespace-nowrap'>open →</span>
           </div>
+          {showClaimAuthor && (
+            <div className='mt-2 text-sm flex items-center gap-1 min-w-0'><span>claim by:</span><DisplayAddress address={claim.issuer} showPfpIfExists={true} pfpSize={16} /></div>
+          )}
         </div>
         {isNavigating && (
           <div className='absolute inset-0 z-30 flex items-center justify-center bg-black/40 backdrop-blur-[1px] pointer-events-none'>
