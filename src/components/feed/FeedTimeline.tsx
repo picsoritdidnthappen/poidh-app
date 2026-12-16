@@ -70,7 +70,12 @@ export default function FeedTimeline({ activities, isYouFeed, type = 'all', chai
     ? Math.max(hasNextActivity ? oldestActivity : -Infinity, hasNextDraft ? oldestDraft : -Infinity)
     : -Infinity;
   const visible = [...onchainItems, ...ipfsItems]
-    .filter((item) => Number.isFinite(item.timestampMs) && item.timestampMs > completeThrough)
+    // Activity sorts before drafts on ties. Items already returned at the
+    // cursor timestamp can render now, even if more logs share that second.
+    .filter((item) => Number.isFinite(item.timestampMs) && (
+      item.timestampMs > completeThrough ||
+      (item.kind === 'onchain' && item.timestampMs === completeThrough)
+    ))
     .sort((a, b) => b.timestampMs - a.timestampMs || (a.kind === b.kind ? 0 : a.kind === 'onchain' ? -1 : 1));
   const hasMore = hasNextActivity || hasNextDraft;
   const loadingNext = isFetchingNextActivity || (includeDrafts && publicDrafts.isFetchingNextPage);
