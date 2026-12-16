@@ -10,187 +10,201 @@ import BountyList from '@/components/bounty/BountyList';
 import UserList from '@/components/account/UserList';
 import Navbar from '@/components/global/Navbar';
 import { ChainId } from '@/utils/types';
+import Dialog from '@mui/material/Dialog';
 
 type Display = 'bounties' | 'albums' | 'users';
+const STATUSES = ['open', 'voting', 'completed', 'all'] as const;
+const SORTS = ['newest', 'oldest', 'highest', 'lowest', 'fewest', 'most'] as const;
+const CHAINS = ['all', '1', '8453', '42161', '666666666'] as const;
+const CLAIMS = ['any', 'zero', 'few', 'many'] as const;
+const MODES = ['all', 'solo', 'open'] as const;
+type Filters = {
+  status: typeof STATUSES[number]; sort: typeof SORTS[number];
+  chain: typeof CHAINS[number]; minReward: number; claims: typeof CLAIMS[number];
+  album: string; mode: typeof MODES[number];
+};
+const DEFAULTS: Filters = {
+  status: 'open', sort: 'newest', chain: 'all', minReward: 0,
+  claims: 'any', album: '', mode: 'all',
+};
+const statusLabels = { open: 'accepting claims', voting: 'voting', completed: 'completed', all: 'all' };
+const sortOptions = [['newest', 'newest first'], ['oldest', 'oldest first'], ['highest', 'highest reward'], ['lowest', 'lowest reward'], ['fewest', 'fewest claims'], ['most', 'most claims']] as const;
+const chainOptions = [['all', 'all chains'], ['1', 'ethereum'], ['8453', 'base'], ['42161', 'arbitrum'], ['666666666', 'degen (legacy)']] as const;
+const claimOptions = [['any', 'any claim count'], ['zero', 'no claims yet'], ['few', '1–5 claims'], ['many', '6+ claims']] as const;
+const modeOptions = [['all', 'all bounty types'], ['solo', 'solo bounty'], ['open', 'open bounty']] as const;
+const rewards = [0, 1, 5, 10, 25, 100];
+const controlClass = 'h-10 w-full rounded-lg border border-white/40 bg-whiteblue px-3 text-sm text-white focus:border-white focus:outline-none';
+const pillClass = 'h-10 rounded-full border border-white/50 px-4 text-sm whitespace-nowrap hover:bg-white/10';
+
+function readChoice<T extends string>(value: string | null, choices: readonly T[], fallback: T): T {
+  return choices.includes(value as T) ? value as T : fallback;
+}
+function readFilters(params: { get(name: string): string | null }): Filters {
+  const amount = Number(params.get('minReward') ?? 0);
+  return {
+    status: readChoice(params.get('status'), STATUSES, DEFAULTS.status),
+    sort: readChoice(params.get('sort'), SORTS, DEFAULTS.sort),
+    chain: readChoice(params.get('chain'), CHAINS, DEFAULTS.chain),
+    minReward: Number.isFinite(amount) && amount >= 0 && amount <= 1_000_000 ? amount : 0,
+    claims: readChoice(params.get('claims'), CLAIMS, DEFAULTS.claims),
+    album: (params.get('album') || '').trim().slice(0, 120),
+    mode: readChoice(params.get('mode'), MODES, DEFAULTS.mode),
+  };
+}
+function FilterSelect<T extends string>({ label, value, options, onChange }: {
+  label: string; value: T; options: readonly (readonly [T, string])[]; onChange: (value: T) => void;
+}) {
+  return (
+    <label className='flex flex-col gap-1 min-w-0'>
+      <span className='text-xs text-white/70'>{label}</span>
+      <select aria-label={label} className={controlClass} value={value} onChange={(e) => onChange(e.target.value as T)}>
+        {options.map(([key, text]) => <option className='bg-[#132b47] text-white' key={key} value={key}>{text}</option>)}
+      </select>
+    </label>
+  );
+}
+function RewardSelect({ value, onChange }: { value: number; onChange: (value: number) => void }) {
+  const options = rewards.includes(value) ? rewards : [...rewards, value].sort((a, b) => a - b);
+  return <FilterSelect label='minimum reward' value={String(value)} options={options.map((n) => [String(n), n ? `$${n}+` : 'any reward'] as const)} onChange={(v) => onChange(Number(v))} />;
+}
+function FilterFields({ filters, setFilters, advanced = false }: {
+  filters: Filters; setFilters: (value: Filters) => void; advanced?: boolean;
+}) {
+  return (
+    <>
+      <FilterSelect label='sort by' value={filters.sort} options={sortOptions} onChange={(sort) => setFilters({ ...filters, sort })} />
+      <FilterSelect label='chain' value={filters.chain} options={chainOptions} onChange={(chain) => setFilters({ ...filters, chain })} />
+      <RewardSelect value={filters.minReward} onChange={(minReward) => setFilters({ ...filters, minReward })} />
+      <FilterSelect label='claims' value={filters.claims} options={claimOptions} onChange={(claims) => setFilters({ ...filters, claims })} />
+      {advanced && <>
+        <FilterSelect label='bounty type' value={filters.mode} options={modeOptions} onChange={(mode) => setFilters({ ...filters, mode })} />
+        <label className='flex flex-col gap-1 min-w-0'>
+          <span className='text-xs text-white/70'>album (exact name)</span>
+          <input className={controlClass} placeholder='e.g. christmas' maxLength={120} value={filters.album} onChange={(e) => setFilters({ ...filters, album: e.target.value })} />
+        </label>
+        <label className='flex flex-col gap-1 min-w-0'>
+          <span className='text-xs text-white/70'>custom minimum reward (usd)</span>
+          <input type='number' min={0} max={1000000} step='0.01' className={controlClass} value={filters.minReward || ''} placeholder='any reward' onChange={(e) => {
+            const n = Number(e.target.value);
+            if (Number.isFinite(n) && n >= 0 && n <= 1000000) setFilters({ ...filters, minReward: n });
+          }} />
+        </label>
+      </>}
+    </>
+  );
+}
 
 export default function Explore() {
   const router = useRouter();
   const searchParams = useSearchParams();
-
-  const initialDisplay = (
-    searchParams.get('tab') === 'albums'
-      ? 'albums'
-      : searchParams.get('tab') === 'users'
-      ? 'users'
-      : 'bounties'
-  ) as Display;
-  const initialSearch = searchParams.get('search') || '';
-  const [search, setSearch] = useState<string>(initialSearch);
-  const [display, setDisplay] = useState<Display>(initialDisplay);
+  const [display, setDisplay] = useState<Display>(() => readChoice(searchParams.get('tab'), ['albums', 'bounties', 'users'] as const, 'bounties'));
+  const [search, setSearch] = useState(() => (searchParams.get('search') || '').slice(0, 120));
+  const [keyword, setKeyword] = useState(() => search.trim());
+  const [filters, setFilters] = useState<Filters>(() => readFilters(searchParams));
+  const [draft, setDraft] = useState<Filters>(filters);
+  const [filterOpen, setFilterOpen] = useState(false);
   const [sliderStyle, setSliderStyle] = useState({ left: 0, width: 0 });
   const tabRefs = useRef<(HTMLButtonElement | null)[]>([]);
+  const activeCount = Object.keys(DEFAULTS).filter((key) => filters[key as keyof Filters] !== DEFAULTS[key as keyof Filters]).length;
 
+  useEffect(() => {
+    const timer = window.setTimeout(() => setKeyword(search.trim()), 350);
+    return () => window.clearTimeout(timer);
+  }, [search]);
+
+  // Preserve unrelated query parameters, but only navigate when the URL changes.
   useEffect(() => {
     const params = new URLSearchParams(searchParams.toString());
     params.set('tab', display);
-    if (search) {
-      params.set('search', search);
-    } else {
-      params.delete('search');
+    if (keyword) params.set('search', keyword); else params.delete('search');
+    for (const key of Object.keys(DEFAULTS) as (keyof Filters)[]) {
+      if (display === 'bounties' && filters[key] !== DEFAULTS[key]) params.set(key, String(filters[key]));
+      else params.delete(key);
     }
-    const url = `?${params.toString()}`;
-    router.replace(url, { scroll: false });
-  }, [display, search, router, searchParams]);
+    if (params.toString() !== searchParams.toString()) router.replace(`?${params.toString()}`, { scroll: false });
+  }, [display, keyword, filters, router, searchParams]);
 
-  const bounties = trpc.bounties.fetchByKeyword.useInfiniteQuery(
-    {
-      keyword: search,
-      limit: 15,
-    },
-    {
-      enabled: display === 'bounties',
-      getNextPageParam: (lastPage) => lastPage.nextCursor,
-    }
+  const bounties = trpc.explore.bounties.useInfiniteQuery(
+    { keyword, ...filters, limit: 15 },
+    { enabled: display === 'bounties', getNextPageParam: (lastPage) => lastPage.nextCursor,
+      staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 }
   );
-
   const updateSliderPosition = useCallback(() => {
-    const activeIndex = ['albums', 'bounties', 'users'].indexOf(display);
-    const activeTab = tabRefs.current[activeIndex];
-
-    if (activeTab) {
-      const container = activeTab.parentElement;
-      if (container) {
-        const containerRect = container.getBoundingClientRect();
-        const tabRect = activeTab.getBoundingClientRect();
-        const left = tabRect.left - containerRect.left;
-        const width = tabRect.width;
-        setSliderStyle({ left, width });
-      }
+    const active = tabRefs.current[['albums', 'bounties', 'users'].indexOf(display)];
+    if (active?.parentElement) {
+      const tabRect = active.getBoundingClientRect();
+      setSliderStyle({ left: tabRect.left - active.parentElement.getBoundingClientRect().left, width: tabRect.width });
     }
   }, [display]);
-
   useEffect(() => {
     updateSliderPosition();
-
-    document.fonts.ready.then(() => {
-      updateSliderPosition();
-    });
-
+    document.fonts.ready.then(updateSliderPosition);
     window.addEventListener('resize', updateSliderPosition);
     return () => window.removeEventListener('resize', updateSliderPosition);
-  }, [display, updateSliderPosition]);
+  }, [updateSliderPosition]);
+
+  const items = bounties.data?.pages.flatMap((page) => page.items.map((bounty) => ({ ...bounty, chainId: bounty.chainId as ChainId }))) ?? [];
+  // Mutable rewards/claim counts can move between pages; suppress repeat cards.
+  const uniqueItems = [...new Map(items.map((b) => [`${b.chainId}:${b.id}`, b])).values()];
+  const reset = () => { setFilters(DEFAULTS); setSearch(''); setKeyword(''); };
+  const openFilters = () => { setDraft({ ...filters }); setFilterOpen(true); };
+  const applyFilters = () => { setFilters({ ...draft, album: draft.album.trim() }); setFilterOpen(false); };
 
   return (
     <div>
       <div className='flex flex-col gap-2 pt-12 px-4 sm:px-10 border-b border-white pb-8 items-center justify-center'>
-        <h2 className='text-center font-mono mb-10'>
-          explore {display} on poidh 🔎
-        </h2>
-        <div className='relative w-full md:w-[50%] mb-5'>
-          <input
-            type='text'
-            value={search}
-            onChange={(e) => setSearch(e.target.value.toLowerCase())}
-            className='w-full h-11 pl-5 pr-12 rounded-full bg-transparent border border-white placeholder:text-slate-200 shadow-sm'
-            placeholder='search by keyword'
-            maxLength={120}
-          />
-          <div className='absolute right-1 top-1/2 -translate-y-1/2 flex items-center gap-2'>
-            <button
-              type='button'
-              className='h-8 w-8 bg-poidhRed rounded-full flex items-center justify-center border border-[#E6EEF3] shadow-sm'
-              aria-label='search'
-            >
-              <MagnifyingGlassIcon size={16} />
-            </button>
-          </div>
-        </div>
-        <div className='z-1 flex flex-wrap container mx-auto hover:border-white w-full items-center px-8 justify-center'>
+        <h2 className='text-center font-mono mb-10'>explore {display} on poidh 🔎</h2>
+        <form className='relative w-full md:w-[50%] mb-5' onSubmit={(e) => { e.preventDefault(); setKeyword(search.trim()); }}>
+          <input type='text' value={search} onChange={(e) => setSearch(e.target.value)} className='w-full h-11 pl-5 pr-12 rounded-full bg-transparent border border-white placeholder:text-slate-200 shadow-sm' placeholder='search by keyword' aria-label='search by keyword' maxLength={120} />
+          <button type='submit' className='absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 bg-poidhRed rounded-full flex items-center justify-center border border-[#E6EEF3] shadow-sm' aria-label='search'><MagnifyingGlassIcon size={16} /></button>
+        </form>
+        <div className='z-1 flex flex-wrap container mx-auto w-full items-center px-8 justify-center'>
           <div className='w-full md:w-auto flex justify-center'>
-            <div
-              id='btn-container'
-              className='relative flex flex-nowrap border border-white rounded-full h-[42px] gap-2 md:gap-4 md:text-base text-xs bg-transparent overflow-hidden'
-            >
-              <div
-                className='absolute top-0 h-full bg-poidhRed rounded-full transition-all duration-300 ease-in-out'
-                style={{
-                  left: `${sliderStyle.left}px`,
-                  width: `${sliderStyle.width}px`,
-                }}
-              />
-              <button
-                aria-pressed={display === 'albums'}
-                ref={(el) => {
-                  tabRefs.current[0] = el;
-                }}
-                onClick={() => setDisplay('albums')}
-                className='relative z-10 flex-grow sm:flex-grow-0 md:px-5 px-3 h-full flex items-center justify-center'
-              >
-                albums
-              </button>
-              <button
-                aria-pressed={display === 'bounties'}
-                ref={(el) => {
-                  tabRefs.current[1] = el;
-                }}
-                onClick={() => setDisplay('bounties')}
-                className='relative z-10 flex-grow sm:flex-grow-0 md:px-5 px-3 h-full flex items-center justify-center'
-              >
-                bounties
-              </button>
-              <button
-                aria-pressed={display === 'users'}
-                ref={(el) => {
-                  tabRefs.current[2] = el;
-                }}
-                onClick={() => setDisplay('users')}
-                className='relative z-10 flex-grow sm:flex-grow-0 md:px-5 px-3 h-full flex items-center justify-center'
-              >
-                users
-              </button>
+            <div id='btn-container' className='relative flex flex-nowrap border border-white rounded-full h-[42px] gap-2 md:gap-4 md:text-base text-xs bg-transparent overflow-hidden'>
+              <div className='absolute top-0 h-full bg-poidhRed rounded-full transition-all duration-300 ease-in-out' style={{ left: `${sliderStyle.left}px`, width: `${sliderStyle.width}px` }} />
+              {(['albums', 'bounties', 'users'] as const).map((tab, i) => <button key={tab} aria-pressed={display === tab} ref={(el) => { tabRefs.current[i] = el; }} onClick={() => setDisplay(tab)} className='relative z-10 flex-grow sm:flex-grow-0 md:px-5 px-3 h-full flex items-center justify-center'>{tab}</button>)}
             </div>
           </div>
         </div>
+        {display === 'bounties' && <div className='w-full max-w-5xl mt-5 flex flex-col items-center gap-4 font-mono'>
+          <div className='flex flex-wrap justify-center gap-2' aria-label='bounty status'>
+            {STATUSES.map((status) => <button key={status} aria-pressed={filters.status === status} onClick={() => setFilters({ ...filters, status })} className={`${pillClass} ${filters.status === status ? 'bg-poidhRed text-white border-transparent' : ''}`}>{statusLabels[status]}</button>)}
+          </div>
+          <div className='hidden md:grid grid-cols-[repeat(4,minmax(0,1fr))_auto] gap-3 items-end w-full'>
+            <FilterFields filters={filters} setFilters={setFilters} />
+            <button type='button' onClick={openFilters} className={pillClass}>more filters{activeCount ? ` (${activeCount})` : ''}</button>
+          </div>
+          <div className='grid md:hidden grid-cols-[minmax(0,1fr)_auto] items-end gap-3 w-full'>
+            <FilterSelect label='sort by' value={filters.sort} options={sortOptions} onChange={(sort) => setFilters({ ...filters, sort })} />
+            <button type='button' onClick={openFilters} className={pillClass}>filters{activeCount ? ` (${activeCount})` : ''}</button>
+          </div>
+          <div className='flex flex-wrap justify-center items-center gap-2 text-xs'>
+            <button className={`${pillClass} !h-8 !text-xs`} onClick={() => setFilters({ ...filters, status: 'open', sort: 'highest' })}>💰 highest rewards</button>
+            <button className={`${pillClass} !h-8 !text-xs`} onClick={() => setFilters({ ...filters, status: 'open', claims: 'zero' })}>👀 no claims yet</button>
+            {filters.album && <button className={`${pillClass} !h-8 !text-xs`} onClick={() => setFilters({ ...filters, album: '' })}>album: {filters.album} ×</button>}
+            {filters.mode !== 'all' && <button className={`${pillClass} !h-8 !text-xs`} onClick={() => setFilters({ ...filters, mode: 'all' })}>{filters.mode} bounty ×</button>}
+            {(activeCount > 0 || search) && <button className='underline underline-offset-4 px-2' onClick={reset}>reset filters</button>}
+          </div>
+        </div>}
       </div>
+      <Dialog open={filterOpen && display === 'bounties'} onClose={() => setFilterOpen(false)} fullWidth maxWidth='xs' aria-labelledby='explore-filter-title' PaperProps={{ className: 'bg-whiteblue dark:!bg-[#132b47] !text-white !rounded-xl' }}>
+        <div className='p-5 flex flex-col gap-4 font-mono'>
+          <div className='flex justify-between items-center'><h3 id='explore-filter-title' className='text-lg font-bold'>bounty filters</h3><button className='text-xl px-2' aria-label='close filters' onClick={() => setFilterOpen(false)}>×</button></div>
+          <div className='grid grid-cols-1 sm:grid-cols-2 gap-3'><FilterFields filters={draft} setFilters={setDraft} advanced /></div>
+          <div className='flex gap-3 justify-between mt-2'><button className={pillClass} onClick={() => setDraft(DEFAULTS)}>reset</button><button className='h-10 rounded-full bg-poidhRed text-white px-5' onClick={applyFilters}>apply filters</button></div>
+        </div>
+      </Dialog>
       <div className='pt-10 pb-16'>
-        {display === 'albums' && (
-          <div className='lg:px-20 px-8'>
-            <AlbumList keyword={search} />
-          </div>
-        )}
-        {display === 'bounties' && bounties?.data ? (
-          <InfiniteScroll
-            loadMore={async () => await bounties.fetchNextPage()}
-            hasMore={bounties.hasNextPage && !bounties.isFetchingNextPage}
-            loader={
-              <div key='loader' className='animate-pulse text-center'>
-                Loading...
-              </div>
-            }
-            threshold={300}
-          >
-            <BountyList
-              key={bounties.data.pages[0]?.items[0]?.id || 'empty-list'}
-              bounties={bounties.data.pages.flatMap((page) =>
-                page.items.map((bounty) => ({
-                  ...bounty,
-                  chainId: bounty.chainId as ChainId,
-                }))
-              )}
-              showChainIcon={true}
-            />
+        {display === 'albums' && <div className='lg:px-20 px-8'><AlbumList keyword={keyword} /></div>}
+        {display === 'bounties' && (bounties.isError && !bounties.data ? <div className='text-center py-16'><p>couldn't load bounties</p><button onClick={() => bounties.refetch()} className='underline mt-3'>try again</button></div> : bounties.data ? (
+          <InfiniteScroll key={JSON.stringify([keyword, filters])} loadMore={() => { if (!bounties.isFetching && bounties.hasNextPage && !bounties.isFetchNextPageError) void bounties.fetchNextPage(); }} hasMore={!!bounties.hasNextPage && !bounties.isFetching && !bounties.isFetchNextPageError} threshold={300} initialLoad={false}>
+            <BountyList bounties={uniqueItems} showChainIcon showExploreDetails />
+            {bounties.isFetchingNextPage && <div className='text-center animate-pulse'>loading…</div>}
+            {bounties.isFetchNextPageError && <div className='text-center'><button className='underline' onClick={() => bounties.fetchNextPage()}>retry loading more</button></div>}
+            {bounties.hasNextPage && !bounties.isFetchingNextPage && !bounties.isFetchNextPageError && <div className='text-center'><button className={pillClass} onClick={() => { if (!bounties.isFetching) void bounties.fetchNextPage(); }}>load more</button></div>}
           </InfiniteScroll>
-        ) : display === 'bounties' &&
-          (bounties.isLoading || bounties.isFetching) ? (
-          <div className='text-center py-20 text-white/60 animate-pulse'>
-            loading…
-          </div>
-        ) : null}
-        {display === 'users' && (
-          <div className='lg:px-20 px-8'>
-            <UserList keyword={search} />
-          </div>
-        )}
+        ) : <div className='text-center py-20 text-white/60 animate-pulse'>loading…</div>)}
+        {display === 'users' && <div className='lg:px-20 px-8'><UserList keyword={keyword} /></div>}
       </div>
       <Navbar type='bounty' />
     </div>
