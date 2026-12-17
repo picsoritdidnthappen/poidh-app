@@ -19,6 +19,43 @@ function getActivityKey(activity: { tx: string; index?: number | null } | undefi
   return activity ? `${activity.tx}:${activity.index ?? ''}` : null;
 }
 
+function useActivityStream(address: string | undefined, type: FeedType, chain: FeedChain, enabled: boolean) {
+  return trpc.accounts.feedActivities.useInfiniteQuery(
+    { address, type, chain },
+    {
+      enabled,
+      getNextPageParam: (lastPage) => lastPage.nextCursor,
+      staleTime: 60_000,
+      refetchOnWindowFocus: false,
+    }
+  );
+}
+
+// Each chain owns its cursor. Only emit the time range covered by every
+// unfinished stream. A quiet chain can keep its older rows cached for later.
+function mergeActivityStreams(streams: ReturnType<typeof useActivityStream>[]) {
+  const sources = streams.map((query) => {
+    const pages = query.data?.pages ?? [];
+    const cursor = pages[pages.length - 1]?.nextCursor;
+    return { query, pages, boundary: cursor?.timestampMs ?? -Infinity };
+  });
+  const through = Math.max(...sources.map(s => s.boundary));
+  const pending = sources.filter(s => s.query.hasNextPage && s.boundary === through);
+  const items = sources.flatMap(s => s.pages.flatMap(page => page.items))
+    .filter(item => item.timestampMs >= through)
+    .sort((a, b) => b.timestampMs - a.timestampMs || b.chainId - a.chainId);
+  return {
+    items,
+    isLoading: streams.some(q => q.isLoading),
+    initialError: streams.some(q => q.isError && !q.data),
+    isFetching: streams.some(q => q.isFetching),
+    hasNextPage: pending.length > 0,
+    isFetchNextPageError: pending.some(s => s.query.isFetchNextPageError),
+    refetch: () => Promise.all(streams.map(q => q.refetch())),
+    fetchNextPage: () => Promise.all(pending.map(s => s.query.fetchNextPage())),
+  };
+}
+
 export default function Feed() {
   const router = useRouter();
   const pathname = usePathname();
@@ -36,14 +73,20 @@ export default function Feed() {
   const canLoadFeed = !isYouFeed || !!account.address;
   const address = isYouFeed ? account.address : undefined;
   const wantsActivities = type !== 'drafts';
-  const activities = trpc.accounts.feedActivities.useInfiniteQuery(
-    { address, type, chain },
-    { enabled: canLoadFeed && wantsActivities, getNextPageParam: (lastPage) => lastPage.nextCursor, staleTime: 30_000, refetchOnWindowFocus: false }
-  );
+  const combineChains = !isYouFeed && type === 'all' && chain === 'all';
+  const single = useActivityStream(address, type, chain, canLoadFeed && wantsActivities && !combineChains);
+  const base = useActivityStream(undefined, 'all', '8453', combineChains);
+  const arbitrum = useActivityStream(undefined, 'all', '42161', combineChains);
+  const ethereum = useActivityStream(undefined, 'all', '1', combineChains);
+  // Preserve historical Degen entries even though its filter is retired.
+  const degen = useActivityStream(undefined, 'all', '666666666', combineChains);
+  const activities = mergeActivityStreams(combineChains ? [base, arbitrum, ethereum, degen] : [single]);
+  const feedItems = wantsActivities ? activities.items : [];
+
   // Keep the original notification query and wallet-specific seen key.
-  const latestNotifiableActivity = trpc.accounts.activities.useQuery(
-    { address: account.address, limit: 1, excludeOwnActivity: true },
-    { enabled: isYouFeed && !!account.address && type === 'all' && chain === 'all', staleTime: 30_000, refetchOnWindowFocus: true }
+  const latestNotifiableActivity = trpc.accounts.latestNotification.useQuery(
+    { address: account.address },
+    { enabled: isYouFeed && !!account.address && type === 'all' && chain === 'all', staleTime: 60_000, refetchOnWindowFocus: true }
   );
   useEffect(() => {
     if (!isYouFeed || !account.address || type !== 'all' || chain !== 'all' || typeof window === 'undefined') return;
@@ -63,7 +106,7 @@ export default function Feed() {
     router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
   };
   const handleLoadMore = async () => {
-    if (!activities.hasNextPage || activities.isFetchingNextPage) return;
+    if (!activities.hasNextPage || activities.isFetching) return;
     await activities.fetchNextPage();
   };
   return (
@@ -80,11 +123,15 @@ export default function Feed() {
                 </button>
               ))}
             </div>
-            <div className='w-full max-w-4xl grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap sm:justify-center' aria-label='activity type'>
-              {FEED_TYPES.filter((item) => !isYouFeed || item !== 'drafts').map((item) => (
-                <button key={item} type='button' aria-pressed={type === item} onClick={() => setFilter(item)}
-                  className={cn('min-w-0 h-9 rounded-full border border-white/50 px-0.5 sm:px-3 text-[11px] min-[375px]:text-xs sm:text-sm whitespace-nowrap transition-colors hover:bg-white/10', type === item && 'bg-poidhRed !border-transparent text-white')}>
-                  <span className='min-[420px]:hidden'>{item}</span><span className='hidden min-[420px]:inline'>{feedTypeLabels[item]}</span>
+            <div className='w-[calc(100%+1rem)] sm:w-full max-w-[34rem] grid grid-cols-4 gap-1 sm:gap-1.5 sm:grid-cols-8' aria-label='activity type'>
+              {FEED_TYPES.filter((item) => !isYouFeed || item !== 'drafts').map((item, index) => (
+                <button key={item} type='button' aria-pressed={type === item} onClick={() => {
+                    if (item === 'all' && type === 'all' && canLoadFeed) {
+                      if (!activities.isFetching) void activities.refetch();
+                    } else setFilter(item);
+                  }}
+                  className={cn('min-w-0 h-9 rounded-full border border-white/50 px-0 sm:col-span-2 sm:px-1 text-[clamp(10px,2.85vw,12px)] tracking-tight sm:tracking-normal sm:text-sm whitespace-nowrap transition-colors hover:bg-white/10', isYouFeed && index === 4 && 'sm:col-start-2', type === item && 'bg-poidhRed !border-transparent text-white')}>
+                  {feedTypeLabels[item]}
                 </button>
               ))}
             </div>
@@ -101,16 +148,16 @@ export default function Feed() {
               <div className='text-white/60 text-center py-8'>Please connect your wallet to see your activities</div>
             ) : wantsActivities && activities.isLoading ? (
               <FeedLoader />
-            ) : wantsActivities && activities.isError && !activities.data ? (
+            ) : wantsActivities && activities.initialError ? (
               <div className='text-center py-8'>Error loading activities. <button onClick={() => activities.refetch()} className='underline'>retry</button></div>
             ) : (
               <FeedTimeline
                 key={`${display}:${address ?? ''}:${type}:${chain}`}
-                activities={wantsActivities ? (activities.data?.pages.flatMap((page) => page.items) ?? []) : []}
+                activities={feedItems}
                 isYouFeed={isYouFeed} type={type} chain={chain}
                 hasNextActivity={wantsActivities && !!activities.hasNextPage}
                 nextActivityFailed={wantsActivities && activities.isFetchNextPageError}
-                isFetchingNextActivity={wantsActivities && activities.isFetchingNextPage}
+                isFetchingNextActivity={wantsActivities && activities.isFetching}
                 onLoadMoreActivity={handleLoadMore}
               />
             )}

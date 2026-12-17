@@ -26,15 +26,13 @@ export function useYouFeedNotification() {
 
   const [hasUnseenYouActivity, setHasUnseenYouActivity] = useState(false);
 
-  const latestYouActivity = trpc.accounts.activities.useQuery(
+  const latestYouActivity = trpc.accounts.latestNotification.useQuery(
     {
       address: account.address,
-      limit: 1,
-      excludeOwnActivity: true,
     },
     {
       enabled: !!account.address,
-      staleTime: 30_000,
+      staleTime: 60_000,
       refetchOnWindowFocus: true,
     }
   );

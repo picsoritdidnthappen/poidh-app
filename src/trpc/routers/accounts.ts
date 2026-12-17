@@ -62,6 +62,7 @@ export const accountsRouter = {
     .query(async ({ input }) => {
       const items = await prisma.claims.findMany({
         where: {
+          chainId: { not: 666666666 },
           owner: input.address.toLowerCase(),
           ...(input.cursor
             ? {
@@ -146,7 +147,7 @@ export const accountsRouter = {
       const addr = input.address.toLowerCase();
       const [nfts, claims, createdBounties, contributedBounties, completedClaims] =
         await Promise.all([
-          prisma.claims.count({ where: { owner: addr } }),
+          prisma.claims.count({ where: { owner: addr, chainId: { not: 666666666 } } }),
           prisma.claims.count({
             where: { issuer: addr, ban: { none: {} } },
           }),
@@ -232,245 +233,98 @@ export const accountsRouter = {
     .input(
       z.object({
         address: addressSchema,
-
-        limit: z.number().min(1).max(100).default(9),
-
+        limit: z.number().int().min(1).max(100).default(9),
         cursor: z
           .object({
             createdAt: z.coerce.number(),
-
             inProgress: z.boolean(),
-
             isCanceled: z.boolean(),
+            // Older clients only supplied status and creation time.
+            chainId: z.number().int().optional(),
+            id: z.number().int().optional(),
           })
           .nullish(),
       })
     )
     .query(async ({ input }) => {
-      const [createdBounties, contributed] = await Promise.all([
-        prisma.bounties
-          .findMany({
-            where: {
-              issuer: input.address.toLowerCase(),
+      const address = input.address.toLowerCase();
+      const { cursor, limit } = input;
 
-              ban: {
-                none: {},
-              },
-            },
-
-            include: {
-              claims: {
-                take: 1,
-
-                where: {
-                  ban: {
-                    none: {},
-                  },
-                },
-              },
-
-              participations: {
-                select: {
-                  userAddress: true,
-                },
-                take: 2,
-              },
-
-              extra: {
-                select: {
-                  amountSort: true,
-                },
-              },
-            },
-
-            orderBy: [
+      // Follow the same status and time order as the profile. A chain and
+      // bounty ID break ties when several bounties share a block timestamp.
+      const after = cursor
+        ? {
+            OR: [
+              ...(!cursor.isCanceled ? [{ isCanceled: true }] : []),
+              ...(cursor.inProgress
+                ? [{ isCanceled: cursor.isCanceled, inProgress: false }]
+                : []),
               {
-                isCanceled: 'asc',
-              },
-              {
-                inProgress: 'desc',
-              },
-              {
-                createdAt: 'desc',
+                isCanceled: cursor.isCanceled,
+                inProgress: cursor.inProgress,
+                OR: [
+                  { createdAt: { lt: cursor.createdAt } },
+                  ...(cursor.chainId != null && cursor.id != null
+                    ? [
+                        { createdAt: cursor.createdAt, chainId: { lt: cursor.chainId } },
+                        { createdAt: cursor.createdAt, chainId: cursor.chainId, id: { lt: cursor.id } },
+                      ]
+                    : []),
+                ],
               },
             ],
-          })
-          .then((rows) =>
-            rows.map(({ claims, participations, extra, ...bounty }) => ({
-              ...bounty,
+          }
+        : {};
 
-              hasClaims: claims.length > 0,
-
-              createdAt: bounty.createdAt.toNumber(),
-
-              hasParticipants: participations.length > 1,
-
-              amountSort: extra.amountSort,
-            }))
-          ),
-
-        prisma.participationsBounties
-          .findMany({
-            where: {
-              userAddress: input.address.toLowerCase(),
-
-              bounty: {
-                ban: {
-                  none: {},
-                },
-              },
-            },
-
-            orderBy: [
-              {
-                bounty: {
-                  isCanceled: 'asc',
-                },
-              },
-              {
-                bounty: {
-                  inProgress: 'desc',
-                },
-              },
-              {
-                bounty: {
-                  createdAt: 'desc',
-                },
-              },
-            ],
-
-            include: {
-              bounty: {
-                include: {
-                  claims: {
-                    take: 1,
-
-                    where: {
-                      ban: {
-                        none: {},
-                      },
-                    },
-                  },
-
-                  participations: {
-                    select: {
-                      userAddress: true,
-                    },
-                    take: 2,
-                  },
-
-                  extra: {
-                    select: {
-                      amountSort: true,
-                    },
-                  },
-                },
-              },
-            },
-          })
-          .then((rows) =>
-            rows
-              .map((participation) => participation.bounty)
-              .filter(
-                (bounty): bounty is NonNullable<typeof bounty> => !!bounty
-              )
-              .map(({ claims, participations, extra, ...bounty }) => ({
-                ...bounty,
-
-                hasClaims: claims.length > 0,
-
-                createdAt: bounty.createdAt.toNumber(),
-
-                hasParticipants: participations.length > 1,
-
-                amountSort: extra.amountSort,
-              }))
-          ),
-      ]);
-
-      const mergedMap = new Map<string, (typeof createdBounties)[number]>();
-
-      [...createdBounties, ...contributed].forEach((bounty) => {
-        if (bounty) {
-          mergedMap.set(`${bounty.id}-${bounty.chainId}`, bounty);
-        }
+      // Starting from bounties keeps one row per (id, chainId), even if the
+      // creator also contributed. Fetch one extra row to detect another page.
+      const rows = await prisma.bounties.findMany({
+        where: {
+          ban: { none: {} },
+          OR: [
+            { issuer: address },
+            { participations: { some: { userAddress: address } } },
+          ],
+          AND: [after],
+        },
+        orderBy: [
+          { isCanceled: 'asc' },
+          { inProgress: 'desc' },
+          { createdAt: 'desc' },
+          { chainId: 'desc' },
+          { id: 'desc' },
+        ],
+        take: limit + 1,
+        include: {
+          claims: {
+            where: { ban: { none: {} } },
+            select: { id: true },
+            take: 1,
+          },
+          participations: { select: { userAddress: true }, take: 2 },
+          extra: { select: { amountSort: true } },
+        },
       });
 
-      const compare = (
-        a: (typeof createdBounties)[number],
-        b: (typeof createdBounties)[number]
-      ) => {
-        const aCanceled = a.isCanceled ? 1 : 0;
-
-        const bCanceled = b.isCanceled ? 1 : 0;
-
-        if (aCanceled !== bCanceled) {
-          return aCanceled - bCanceled;
-        }
-
-        const aInProgress = a.inProgress ? 1 : 0;
-
-        const bInProgress = b.inProgress ? 1 : 0;
-
-        if (aInProgress !== bInProgress) {
-          return bInProgress - aInProgress;
-        }
-
-        return b.createdAt - a.createdAt;
-      };
-
-      let merged = Array.from(mergedMap.values()).sort(compare);
-
-      if (input.cursor) {
-        const cursor = input.cursor;
-
-        merged = merged.filter((item) => {
-          const itemCanceled = item.isCanceled ? 1 : 0;
-
-          const cursorCanceled = cursor.isCanceled ? 1 : 0;
-
-          if (itemCanceled !== cursorCanceled) {
-            return itemCanceled > cursorCanceled;
+      const items = rows.slice(0, limit).map(({ claims, participations, extra, ...bounty }) => ({
+        ...bounty,
+        hasClaims: claims.length > 0,
+        createdAt: bounty.createdAt.toNumber(),
+        hasParticipants: participations.length > 1,
+        amountSort: extra.amountSort,
+      }));
+      const last = items[items.length - 1];
+      const nextCursor = rows.length > limit && last
+        ? {
+            createdAt: last.createdAt,
+            inProgress: last.inProgress,
+            isCanceled: last.isCanceled,
+            chainId: last.chainId,
+            id: last.id,
           }
+        : undefined;
 
-          const itemProgress = item.inProgress ? 1 : 0;
-
-          const cursorProgress = cursor.inProgress ? 1 : 0;
-
-          if (itemProgress !== cursorProgress) {
-            return itemProgress < cursorProgress;
-          }
-
-          return item.createdAt < cursor.createdAt;
-        });
-      }
-
-      const page = merged.slice(0, input.limit);
-
-      let nextCursor:
-        | {
-            createdAt: number;
-            inProgress: boolean;
-            isCanceled: boolean;
-          }
-        | undefined = undefined;
-
-      if (merged.length > input.limit) {
-        const last = page[page.length - 1];
-
-        nextCursor = {
-          createdAt: last.createdAt,
-
-          inProgress: !!last.inProgress,
-
-          isCanceled: !!last.isCanceled,
-        };
-      }
-
-      return {
-        items: page,
-        nextCursor,
-      };
+      return { items, nextCursor };
     }),
 
   stats: baseProcedure
@@ -673,6 +527,42 @@ export const accountsRouter = {
           }),
         },
       };
+    }),
+
+  // The notification dot and the seen marker share this small response.
+  latestNotification: baseProcedure
+    .input(z.object({ address: addressSchema.optional() }))
+    .query(async ({ input }) => {
+      if (!input.address) return { items: [] };
+      const address = input.address.toLowerCase();
+      const involved = { OR: [{ issuer: address }, { participations: { some: { userAddress: address } } }] };
+      const [tx, comment] = await Promise.all([
+        prisma.transactions.findFirst({
+          where: {
+            address: { not: address },
+            action: { not: 'bounty canceled' }, bounty: { ban: { none: {} } },
+            AND: [
+              { OR: [{ claimId: null }, { claim: { is: { ban: { none: {} } } } }] },
+              { OR: [{ bounty: involved }, { claim: { is: { issuer: address } } }] },
+            ],
+          },
+          orderBy: [{ timestamp: 'desc' }, { chainId: 'desc' }, { tx: 'desc' }, { index: 'desc' }],
+          select: { tx: true, index: true, timestamp: true },
+        }),
+        prisma.comments.findFirst({
+          where: {
+            userAddress: { not: address },
+            deletedAt: null, bounty: { ban: { none: {} } },
+            OR: [{ bounty: involved }, { parent: { is: { userAddress: address, deletedAt: null } } }],
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: { id: true, chainId: true, createdAt: true },
+        }),
+      ]);
+      if (comment && (!tx || Math.floor(comment.createdAt.getTime() / 1000) > Number(tx.timestamp))) {
+        return { items: [{ tx: `comment-${comment.chainId}-${comment.id}`, index: comment.id }] };
+      }
+      return { items: tx ? [{ tx: tx.tx, index: tx.index }] : [] };
     }),
 
   activities: baseProcedure
