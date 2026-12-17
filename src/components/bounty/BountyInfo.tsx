@@ -1,5 +1,5 @@
 import { toast } from 'react-toastify';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useConnectModal } from '@rainbow-me/rainbowkit';
 import { toastError } from '@/utils/errors';
 import { useChainInfo } from '@/hooks/useChainInfo';
@@ -417,6 +417,27 @@ export default function BountyInfo({
     isV3Bounty(chain.id, bounty.data?.id) &&
     account.address?.toLowerCase() !== bounty.data?.issuer.toLowerCase();
 
+  const sidebarRef = useRef<HTMLElement>(null);
+  const showSidebar = desktop && !!bounty.data && !bounty.isError;
+
+  useEffect(() => {
+    const sidebar = sidebarRef.current;
+    if (!showSidebar || !sidebar || typeof ResizeObserver === 'undefined') return;
+
+    // Let tall sidebars travel with the page until the last card clears the footer.
+    // Short sidebars stick near the top. Recalculate as async cards or details grow.
+    const updateHeight = () => {
+      sidebar.style.setProperty('--sidebar-height', `${sidebar.offsetHeight}px`);
+    };
+    updateHeight();
+    const observer = new ResizeObserver(updateHeight);
+    observer.observe(sidebar);
+    return () => {
+      observer.disconnect();
+      sidebar.style.removeProperty('--sidebar-height');
+    };
+  }, [showSidebar]);
+
   if (bounty.isError) {
     return <div className='pt-6 text-white/60'>Error loading bounty.</div>;
   }
@@ -640,8 +661,9 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
           </div>
         </article>
         <aside
+          ref={sidebarRef}
           aria-label='bounty details'
-          className='min-w-0 lg:col-start-2 lg:[grid-row:1/3] lg:self-start lg:w-full lg:sticky lg:top-4 lg:max-h-[calc(100dvh-4.5rem)] lg:overflow-y-auto lg:overscroll-y-contain lg:[overflow-anchor:none] lg:space-y-3 lg:pr-1 lg:[scrollbar-width:thin]'
+          className='min-w-0 lg:col-start-2 lg:[grid-row:1/3] lg:self-start lg:w-full lg:sticky lg:top-[min(1rem,calc(100dvh-3.5rem-var(--sidebar-height)))] lg:space-y-3 lg:pr-1'
         >
           <section className='lg:flex lg:flex-col lg:rounded-xl lg:border lg:border-white/30 bg-whiteblue max-lg:!bg-transparent lg:p-4'>
             <div className='hidden lg:flex lg:order-first items-center justify-between gap-2 mb-2 text-sm'>
