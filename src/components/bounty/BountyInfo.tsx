@@ -83,14 +83,12 @@ function BountyInfoSkeleton() {
 }
 
 export default function BountyInfo({
-  actionRef,
   bountyId,
   isShareModalOpen,
   isHowItWorksModalOpen,
   onShareModalStateChange,
   onHowItWorksModalStateChange,
 }: {
-  actionRef?: (node: HTMLDivElement | null) => void;
   bountyId: number;
   isShareModalOpen: boolean;
   isHowItWorksModalOpen: boolean;
@@ -653,7 +651,8 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
             </div>
 
             <div className='hidden lg:flex text-sm mt-2 gap-2 items-center'>
-              network: <DynamicChainIcon chain={chain.slug} size={16} /> {chain.name}
+              network: <DynamicChainIcon chain={chain.slug} size={16} />{' '}
+              {chain.name}
             </div>
             {isAdmin.data && (
               <button
@@ -706,22 +705,20 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
                 )}
               </div>
 
-              <div className='contents lg:flex lg:items-center lg:flex-wrap lg:gap-2'>
-                <div
-                  ref={actionRef}
-                  className='hidden lg:flex lg:[&>button]:flex-1 lg:grow'
-                />
-                {bounty.data.isMultiplayer &&
-                  bounty.data.inProgress &&
-                  (canWithdraw ? (
-                    <Withdraw
-                      id={bounty.data.id}
-                      onChainId={bounty.data.onChainId}
-                    />
-                  ) : (
-                    !bounty.data.isVoting && <JoinBounty bountyId={bountyId} />
-                  ))}
-              </div>
+              {bounty.data.isMultiplayer &&
+                bounty.data.inProgress &&
+                (canWithdraw ? (
+                  <Withdraw
+                    id={bounty.data.id}
+                    onChainId={bounty.data.onChainId}
+                  />
+                ) : (
+                  !bounty.data.isVoting && (
+                    <div className='contents lg:block lg:w-full lg:[&>.poidh-funding-gradient]:w-full lg:[&>.poidh-funding-gradient]:justify-center'>
+                      <JoinBounty bountyId={bountyId} />
+                    </div>
+                  )
+                ))}
             </div>
             <div className='flex flex-col'>
               {bounty.data.inProgress ? (
