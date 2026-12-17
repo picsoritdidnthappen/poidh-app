@@ -75,6 +75,23 @@ async function lookupName(
   return null;
 }
 
+// Cache only ETH quotes per process. Other currencies retain the existing lookup.
+async function readRate() {
+  return prisma.price.findFirst({
+    orderBy: { id: 'desc' },
+    select: { ethUsd: true, degenUsd: true },
+  });
+}
+let rateCache: { expires: number; result: ReturnType<typeof readRate> } | undefined;
+function latestRate() {
+  if (rateCache && rateCache.expires > Date.now()) return rateCache.result;
+  const result = readRate();
+  rateCache = { expires: Date.now() + 300_000, result };
+  const clear = () => { if (rateCache?.result === result) rateCache = undefined; };
+  void result.then(rate => { if (!rate) clear(); }, clear);
+  return result;
+}
+
 export const web3Router = {
   fetchPrice: baseProcedure
     .input(
@@ -83,10 +100,9 @@ export const web3Router = {
       })
     )
     .query(async ({ input }) => {
-      const rate = await prisma.price.findFirst({
-        take: 1,
-        orderBy: { id: 'desc' },
-      });
+      const rate = input.currency === 'eth'
+        ? await latestRate()
+        : await prisma.price.findFirst({ take: 1, orderBy: { id: 'desc' } });
 
       if (!rate) {
         const response = await fetch(
@@ -178,6 +194,7 @@ async function resolveHumanReadableName(
   );
 
   const user = await prisma.usersExtra.findFirst({
+    select: { lastUpdated: true, ens: true, gwei: true, wei: true, degenName: true },
     where: {
       address,
     },
