@@ -1378,6 +1378,8 @@ export async function GET(
         headers: {
           ...CORS_HEADERS,
           ...CACHE_HEADERS,
+          // Share complete public responses only. Retry partial profiles at the origin.
+          'Vercel-CDN-Cache-Control': stats ? 'public, s-maxage=60' : 'no-store',
         },
       }
     );
