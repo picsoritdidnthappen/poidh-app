@@ -3,6 +3,8 @@ import { useEffect, useState } from 'react';
 import { useConnectModal } from '@rainbow-me/rainbowkit';
 import { toastError } from '@/utils/errors';
 import { useChainInfo } from '@/hooks/useChainInfo';
+import useMediaQuery from '@mui/material/useMediaQuery';
+import { CreatorBadges } from '@/components/account/ProfileOverview';
 import BountyDiscovery from './BountyDiscovery';
 import BountyMultiplayer from '@/components/bounty/BountyMultiplayer';
 import { trpc, trpcClient } from '@/trpc/client';
@@ -82,6 +84,44 @@ function BountyInfoSkeleton() {
   );
 }
 
+function CreatorCard({ address }: { address: string }) {
+  const input = { address: address.toLowerCase() };
+  const options = { staleTime: 300_000, refetchOnWindowFocus: false, retry: 1 };
+  const stats = trpc.accounts.stats.useQuery(input, options);
+  const counts = trpc.accounts.activitiesCount.useQuery(input, options);
+  const score = stats.data?.poidhScore;
+
+  return (
+    <section className='overflow-hidden rounded-xl border border-white/30 bg-whiteblue'>
+      <div className='px-4 py-4'>
+        <div className='flex flex-wrap items-center justify-between gap-2'>
+          <div className='min-w-0 max-w-full flex-1'>
+            <h2 className='mb-2 text-sm font-semibold'>created by</h2>
+            <div className='flex min-w-0 items-center gap-2 normal-case'>
+              <DisplayAddress address={address} pfpSize={30} showPfpIfExists showFallbackPfp showLoadingSkeleton />
+            </div>
+            <div className='mt-2 flex items-center gap-2'>
+              <CopyAddressButton address={address} />
+              <SocialMediaLinks address={address} />
+            </div>
+          </div>
+          <div className='max-w-[48%] rounded-lg bg-white/5 px-3 py-2 text-center'>
+            <div className='text-xs text-gray-300'>poidh score</div>
+            <div className="mt-1 break-all text-3xl font-bold text-poidhRed font-['PixeloidSans'] [text-shadow:-0.5px_-0.5px_0_white,0.5px_-0.5px_0_white,-0.5px_0.5px_0_white,0.5px_0.5px_0_white]">
+              {score ?? (stats.isPending ? '…' : '—')}
+            </div>
+          </div>
+        </div>
+        <CreatorBadges stats={stats.data} counts={counts.data} />
+      </div>
+      <Link prefetch={false} href={`/account/${address}`}
+        className='flex items-center justify-between border-t border-white/20 px-4 py-3 text-sm hover:bg-white/10 focus-visible:underline'>
+        view full profile <span aria-hidden='true'>→</span>
+      </Link>
+    </section>
+  );
+}
+
 export default function BountyInfo({
   bountyId,
   isShareModalOpen,
@@ -95,6 +135,7 @@ export default function BountyInfo({
   onShareModalStateChange?: (modalOpen: boolean) => void;
   onHowItWorksModalStateChange?: (modalOpen: boolean) => void;
 }) {
+  const desktop = useMediaQuery('(min-width: 1024px)');
   const chain = useChainInfo();
   const account = useAccount();
   const { connectModalOpen, openConnectModal } = useConnectModal();
@@ -620,24 +661,26 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
               )}
             </div>
 
-            <div className='flex flex-row mt-5 mb-4 normal-case break-all flex-wrap lg:mt-0 lg:mb-2 lg:text-sm lg:items-center lg:gap-y-1'>
-              created by:&nbsp;
-              <div className='flex flex-row items-center justify-end overflow-hidden'>
-                <DisplayAddress
-                  address={bounty.data.issuer}
-                  pfpSize={20}
-                  showPfpIfExists
-                  showFallbackPfp
-                  showLoadingSkeleton
-                />
+            {!desktop && (
+              <div className='flex flex-row mt-5 mb-4 normal-case break-all flex-wrap lg:hidden'>
+                created by:&nbsp;
+                <div className='flex flex-row items-center justify-end overflow-hidden'>
+                  <DisplayAddress
+                    address={bounty.data.issuer}
+                    pfpSize={20}
+                    showPfpIfExists
+                    showFallbackPfp
+                    showLoadingSkeleton
+                  />
 
-                <div className='ml-2 mr-2'>
-                  <CopyAddressButton address={bounty.data.issuer} />
+                  <div className='ml-2 mr-2'>
+                    <CopyAddressButton address={bounty.data.issuer} />
+                  </div>
+
+                  <SocialMediaLinks address={bounty.data.issuer} />
                 </div>
-
-                <SocialMediaLinks address={bounty.data.issuer} />
               </div>
-            </div>
+            )}
 
             <div className='mb-4 normal-case lg:text-sm lg:mb-0'>
               created:&nbsp;
@@ -814,6 +857,7 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
               />
             </div>
           </section>
+          {desktop && <CreatorCard key={bounty.data.issuer} address={bounty.data.issuer} />}
           {!bounty.data.ban.length && (
             <BountyDiscovery
               album={album}
