@@ -62,6 +62,7 @@ export const accountsRouter = {
     .query(async ({ input }) => {
       const items = await prisma.claims.findMany({
         where: {
+          chainId: { not: 666666666 },
           owner: input.address.toLowerCase(),
           ...(input.cursor
             ? {
@@ -146,7 +147,7 @@ export const accountsRouter = {
       const addr = input.address.toLowerCase();
       const [nfts, claims, createdBounties, contributedBounties, completedClaims] =
         await Promise.all([
-          prisma.claims.count({ where: { owner: addr } }),
+          prisma.claims.count({ where: { owner: addr, chainId: { not: 666666666 } } }),
           prisma.claims.count({
             where: { issuer: addr, ban: { none: {} } },
           }),
@@ -673,6 +674,42 @@ export const accountsRouter = {
           }),
         },
       };
+    }),
+
+  // The notification dot and the seen marker share this small response.
+  latestNotification: baseProcedure
+    .input(z.object({ address: addressSchema.optional() }))
+    .query(async ({ input }) => {
+      if (!input.address) return { items: [] };
+      const address = input.address.toLowerCase();
+      const involved = { OR: [{ issuer: address }, { participations: { some: { userAddress: address } } }] };
+      const [tx, comment] = await Promise.all([
+        prisma.transactions.findFirst({
+          where: {
+            address: { not: address },
+            action: { not: 'bounty canceled' }, bounty: { ban: { none: {} } },
+            AND: [
+              { OR: [{ claimId: null }, { claim: { is: { ban: { none: {} } } } }] },
+              { OR: [{ bounty: involved }, { claim: { is: { issuer: address } } }] },
+            ],
+          },
+          orderBy: [{ timestamp: 'desc' }, { chainId: 'desc' }, { tx: 'desc' }, { index: 'desc' }],
+          select: { tx: true, index: true, timestamp: true },
+        }),
+        prisma.comments.findFirst({
+          where: {
+            userAddress: { not: address },
+            deletedAt: null, bounty: { ban: { none: {} } },
+            OR: [{ bounty: involved }, { parent: { is: { userAddress: address, deletedAt: null } } }],
+          },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          select: { id: true, chainId: true, createdAt: true },
+        }),
+      ]);
+      if (comment && (!tx || Math.floor(comment.createdAt.getTime() / 1000) > Number(tx.timestamp))) {
+        return { items: [{ tx: `comment-${comment.chainId}-${comment.id}`, index: comment.id }] };
+      }
+      return { items: tx ? [{ tx: tx.tx, index: tx.index }] : [] };
     }),
 
   activities: baseProcedure
