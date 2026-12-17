@@ -25,8 +25,8 @@ function useActivityStream(address: string | undefined, type: FeedType, chain: F
     {
       enabled,
       getNextPageParam: (lastPage) => lastPage.nextCursor,
-      staleTime: type === 'all' || type === 'wins' ? 0 : 30_000,
-      refetchOnWindowFocus: (query) => query.state.data?.pages.length === 1,
+      staleTime: 60_000,
+      refetchOnWindowFocus: false,
     }
   );
 }
@@ -78,15 +78,13 @@ export default function Feed() {
   const base = useActivityStream(undefined, 'all', '8453', combineChains);
   const arbitrum = useActivityStream(undefined, 'all', '42161', combineChains);
   const ethereum = useActivityStream(undefined, 'all', '1', combineChains);
-  // Preserve historical Degen entries even though its filter is retired.
-  const degen = useActivityStream(undefined, 'all', '666666666', combineChains);
-  const activities = mergeActivityStreams(combineChains ? [base, arbitrum, ethereum, degen] : [single]);
+  const activities = mergeActivityStreams(combineChains ? [base, arbitrum, ethereum] : [single]);
   const feedItems = wantsActivities ? activities.items : [];
 
   // Keep the original notification query and wallet-specific seen key.
   const latestNotifiableActivity = trpc.accounts.activities.useQuery(
     { address: account.address, limit: 1, excludeOwnActivity: true },
-    { enabled: isYouFeed && !!account.address && type === 'all' && chain === 'all', staleTime: 30_000, refetchOnWindowFocus: true }
+    { enabled: isYouFeed && !!account.address && type === 'all' && chain === 'all', staleTime: 60_000, refetchOnWindowFocus: false }
   );
   useEffect(() => {
     if (!isYouFeed || !account.address || type !== 'all' || chain !== 'all' || typeof window === 'undefined') return;
