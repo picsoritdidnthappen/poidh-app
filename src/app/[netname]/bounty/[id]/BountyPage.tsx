@@ -147,7 +147,7 @@ export default function BountyPage({
         }}
       />
 
-      <div className='px-5 lg:px-8 xl:px-16 2xl:px-20 lg:[&>#comments-section]:w-full'>
+      <div className='px-5 lg:px-8 xl:px-16 2xl:px-20'>
         <button
           type='button'
           onClick={handleBack}
@@ -159,20 +159,24 @@ export default function BountyPage({
           <span className='cursor-pointer hover:underline'>back</span>
         </button>
 
-        <BountyInfo
-          isShareModalOpen={isShareModalOpen}
-          isHowItWorksModalOpen={isHowItWorksModalOpen}
-          bountyId={Number(params.id)}
-          onShareModalStateChange={setIsShareModalOpen}
-          onHowItWorksModalStateChange={setIsHowItWorksModalOpen}
-        />
+        <div className='lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(340px,3fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-8 xl:gap-x-12 lg:pt-6 lg:pb-6'>
+          <BountyInfo
+            isShareModalOpen={isShareModalOpen}
+            isHowItWorksModalOpen={isHowItWorksModalOpen}
+            bountyId={Number(params.id)}
+            onShareModalStateChange={setIsShareModalOpen}
+            onHowItWorksModalStateChange={setIsHowItWorksModalOpen}
+          />
 
-        <BountyClaims bountyId={Number(params.id)} />
+          <div className='min-w-0 lg:col-start-1 lg:row-start-2 lg:pt-6'>
+            <BountyClaims bountyId={Number(params.id)} />
 
-        <CommentsSection
-          chainId={chain.id as ChainId}
-          bountyId={Number(bountyId)}
-        />
+            <CommentsSection
+              chainId={chain.id as ChainId}
+              bountyId={Number(bountyId)}
+            />
+          </div>
+        </div>
       </div>
 
       {!isShareModalOpen && !isHowItWorksModalOpen && (
