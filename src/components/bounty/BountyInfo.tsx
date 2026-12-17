@@ -71,7 +71,7 @@ function BountyInfoHeaderSkeleton() {
 
 function BountyInfoSkeleton() {
   return (
-    <div className='animate-pulse'>
+    <div className='animate-pulse lg:col-span-2'>
       <BountyInfoHeaderSkeleton />
 
       <div className='max-w-3xl h-[46px] md:h-[50px] border border-white/20 rounded-lg bg-[#D1ECFF]/10 mt-5' />
@@ -94,25 +94,23 @@ function CreatorCard({ address }: { address: string }) {
   return (
     <section className='overflow-hidden rounded-xl border border-white/30 bg-whiteblue'>
       <div className='px-4 py-4'>
-        <div className='flex flex-wrap items-center justify-between gap-2'>
-          <div className='min-w-0 max-w-full flex-1'>
-            <h2 className='mb-2 text-sm font-semibold'>created by</h2>
-            <div className='flex min-w-0 items-center gap-2 normal-case'>
-              <DisplayAddress address={address} pfpSize={30} showPfpIfExists showFallbackPfp showLoadingSkeleton />
-            </div>
-            <div className='mt-2 flex items-center gap-2'>
-              <CopyAddressButton address={address} />
-              <SocialMediaLinks address={address} />
-            </div>
+        <h2 className='mb-2 text-sm font-semibold'>created by</h2>
+        <div className='flex min-w-0 items-center gap-2'>
+          <div className='flex min-w-0 flex-1 items-center gap-2 normal-case [overflow-wrap:anywhere]'>
+            <DisplayAddress address={address} pfpSize={30} showPfpIfExists showFallbackPfp showLoadingSkeleton />
           </div>
-          <div className='max-w-[48%] rounded-lg bg-white/5 px-3 py-2 text-center'>
-            <div className='text-xs text-gray-300'>poidh score</div>
-            <div className="mt-1 break-all text-3xl font-bold text-poidhRed font-['PixeloidSans'] [text-shadow:-0.5px_-0.5px_0_white,0.5px_-0.5px_0_white,-0.5px_0.5px_0_white,0.5px_0.5px_0_white]">
-              {score ?? (stats.isPending ? '…' : '—')}
-            </div>
+          <div className='flex shrink-0 items-center gap-2'>
+            <CopyAddressButton address={address} />
+            <SocialMediaLinks address={address} />
           </div>
         </div>
         <CreatorBadges stats={stats.data} counts={counts.data} />
+        <div className='mt-3 flex w-full min-w-0 items-center justify-between gap-3 rounded-lg bg-white/5 px-3 py-2'>
+          <div className='shrink-0 text-xs text-gray-300'>poidh score</div>
+          <div className="min-w-0 text-right break-all text-3xl font-bold text-poidhRed font-['PixeloidSans'] [text-shadow:-0.5px_-0.5px_0_white,0.5px_-0.5px_0_white,-0.5px_0.5px_0_white,0.5px_0.5px_0_white]">
+            {score ?? (stats.isPending ? '…' : '—')}
+          </div>
+        </div>
       </div>
       <Link prefetch={false} href={`/account/${address}`}
         className='flex items-center justify-between border-t border-white/20 px-4 py-3 text-sm hover:bg-white/10 focus-visible:underline'>
@@ -632,8 +630,8 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
           onClose={relaunch.reset}
         />
       )}
-      <div className='pt-6 lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(340px,3fr)] lg:items-start lg:gap-8 xl:gap-12 lg:pb-6'>
-        <article className='min-w-0'>
+      <div className='pt-6 lg:contents'>
+        <article className='min-w-0 lg:col-start-1 lg:row-start-1'>
           <h1 className='max-w-[30ch] lg:max-w-none text-2xl lg:text-4xl normal-case break-words'>
             {bounty.data.title}
           </h1>
@@ -643,7 +641,7 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
         </article>
         <aside
           aria-label='bounty details'
-          className='min-w-0 lg:sticky lg:top-4 lg:max-h-[calc(100dvh-4.5rem)] lg:overflow-y-auto lg:overscroll-y-contain lg:[overflow-anchor:none] lg:space-y-3 lg:pr-1 lg:[scrollbar-width:thin]'
+          className='min-w-0 lg:col-start-2 lg:[grid-row:1/3] lg:self-start lg:w-full lg:sticky lg:top-4 lg:max-h-[calc(100dvh-4.5rem)] lg:overflow-y-auto lg:overscroll-y-contain lg:[overflow-anchor:none] lg:space-y-3 lg:pr-1 lg:[scrollbar-width:thin]'
         >
           <section className='lg:flex lg:flex-col lg:rounded-xl lg:border lg:border-white/30 bg-whiteblue max-lg:!bg-transparent lg:p-4'>
             <div className='hidden lg:flex lg:order-first items-center justify-between gap-2 mb-2 text-sm'>
