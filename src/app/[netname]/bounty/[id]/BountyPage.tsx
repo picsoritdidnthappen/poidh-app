@@ -22,6 +22,7 @@ export default function BountyPage({
   const { showSuccessCreationModal } = searchParams;
 
   const chain = useChainInfo();
+  const [actionSlot, setActionSlot] = useState<HTMLDivElement | null>(null);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isHowItWorksModalOpen, setIsHowItWorksModalOpen] = useState(false);
   const [isSuccessCreationModalOpen, setIsSuccessCreationModalOpen] = useState(
@@ -147,7 +148,7 @@ export default function BountyPage({
         }}
       />
 
-      <div className='px-5 lg:px-20'>
+      <div className='px-5 lg:px-8 xl:px-16 2xl:px-20 lg:[&>#comments-section]:w-full'>
         <button
           type='button'
           onClick={handleBack}
@@ -160,6 +161,7 @@ export default function BountyPage({
         </button>
 
         <BountyInfo
+          actionRef={setActionSlot}
           isShareModalOpen={isShareModalOpen}
           isHowItWorksModalOpen={isHowItWorksModalOpen}
           bountyId={Number(params.id)}
@@ -176,7 +178,7 @@ export default function BountyPage({
       </div>
 
       {!isShareModalOpen && !isHowItWorksModalOpen && (
-        <Navbar type='claim' bountyId={params.id} />
+        <Navbar actionSlot={actionSlot} type='claim' bountyId={params.id} />
       )}
 
       <div className='h-80' />
