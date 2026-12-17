@@ -68,8 +68,7 @@ export default function Feed() {
 
   useEffect(() => { setDisplay(tabFromUrl); }, [tabFromUrl]);
   const isYouFeed = display === 'you';
-  // Public drafts remain global-only; no historical drafts exist on DEGEN.
-  const type = isYouFeed && filter === 'drafts' ? 'all' : filter;
+  const type = filter;
   const canLoadFeed = !isYouFeed || !!account.address;
   const address = isYouFeed ? account.address : undefined;
   const wantsActivities = type !== 'drafts';
@@ -98,7 +97,6 @@ export default function Feed() {
 
   const handleDisplayChange = (nextDisplay: 'all' | 'you') => {
     setDisplay(nextDisplay);
-    if (nextDisplay === 'you' && filter === 'drafts') setFilter('all');
     const params = new URLSearchParams(searchParams.toString());
     if (nextDisplay === 'you') params.set('tab', 'you');
     else params.delete('tab');
@@ -124,13 +122,13 @@ export default function Feed() {
               ))}
             </div>
             <div className='w-[calc(100%+1rem)] sm:w-full max-w-[34rem] grid grid-cols-4 gap-1 sm:gap-1.5 sm:grid-cols-8' aria-label='activity type'>
-              {FEED_TYPES.filter((item) => !isYouFeed || item !== 'drafts').map((item, index) => (
+              {FEED_TYPES.map((item) => (
                 <button key={item} type='button' aria-pressed={type === item} onClick={() => {
                     if (item === 'all' && type === 'all' && canLoadFeed) {
                       if (!activities.isFetching) void activities.refetch();
                     } else setFilter(item);
                   }}
-                  className={cn('min-w-0 h-9 rounded-full border border-white/50 px-0 sm:col-span-2 sm:px-1 text-[clamp(10px,2.85vw,12px)] tracking-tight sm:tracking-normal sm:text-sm whitespace-nowrap transition-colors hover:bg-white/10', isYouFeed && index === 4 && 'sm:col-start-2', type === item && 'bg-poidhRed !border-transparent text-white')}>
+                  className={cn('min-w-0 h-9 rounded-full border border-white/50 px-0 sm:col-span-2 sm:px-1 text-[clamp(10px,2.85vw,12px)] tracking-tight sm:tracking-normal sm:text-sm whitespace-nowrap transition-colors hover:bg-white/10', type === item && 'bg-poidhRed !border-transparent text-white')}>
                   {feedTypeLabels[item]}
                 </button>
               ))}
@@ -154,7 +152,7 @@ export default function Feed() {
               <FeedTimeline
                 key={`${display}:${address ?? ''}:${type}:${chain}`}
                 activities={feedItems}
-                isYouFeed={isYouFeed} type={type} chain={chain}
+                address={address} type={type} chain={chain}
                 hasNextActivity={wantsActivities && !!activities.hasNextPage}
                 nextActivityFailed={wantsActivities && activities.isFetchNextPageError}
                 isFetchingNextActivity={wantsActivities && activities.isFetching}
