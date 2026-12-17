@@ -14,10 +14,15 @@ export const usersRouter = {
       const user = await prisma.users.findUnique({
         where: { address: input.address.toLowerCase() },
       });
-      const userExtra = await prisma.usersExtra.findUnique({
-        where: { address: input.address.toLowerCase() },
-      });
       if (!user) return null;
+      const userExtra = await prisma.usersExtra.findUnique({
+        where: { address: user.address },
+        select: {
+          pfpUrl: true, ens: true, degenName: true, wei: true, gwei: true,
+          farcasterTag: true, farcasterFid: true, twitterTag: true,
+          zkpassportCountry: true, lastUpdated: true,
+        },
+      });
       return {
         address: user.address,
         withdrawalDegen: Number(user.withdrawalDegen),
