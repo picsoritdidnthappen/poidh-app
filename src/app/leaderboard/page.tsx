@@ -15,10 +15,67 @@ import { UserData } from '@/utils/types';
 const formatUserName = (name: string) =>
   name.length >= 12 ? `${name.slice(0, 6)}…${name.slice(-5)}` : name;
 
+function GlazedLine({ className }: { className: string }) {
+  return (
+    <span aria-hidden='true' className={`relative block overflow-hidden rounded-full bg-white/15 ${className}`}>
+      <span
+        className='poidh-rank-glaze absolute inset-y-0 -left-full w-full bg-gradient-to-r from-transparent via-white/40 to-transparent'
+      />
+    </span>
+  );
+}
+
+const glazeCss = `
+  @keyframes poidhRankGlaze {
+    from { transform: translateX(0); }
+    to { transform: translateX(200%); }
+  }
+  .poidh-rank-glaze { animation: poidhRankGlaze 1.8s ease-in-out infinite; }
+  @media (prefers-reduced-motion: reduce) {
+    .poidh-rank-glaze { animation: none; }
+  }
+`;
+
+function IdentityGlaze() {
+  return (
+    <span className='inline-flex h-7 w-full max-w-[9rem] items-center gap-2'>
+      <span className='sr-only'>Loading profile</span>
+      <GlazedLine className='h-7 w-7 shrink-0' />
+      <GlazedLine className='h-3 flex-1' />
+    </span>
+  );
+}
+
+function LoadingRows({ count }: { count: number }) {
+  return (
+    <div role='status' className='space-y-3'>
+      <span className='sr-only'>Loading leaderboard</span>
+      {Array.from({ length: count }, (_, i) => (
+        <div key={i} aria-hidden='true' className='rounded-2xl border border-white/20 bg-white/10 md:grid md:grid-cols-[repeat(13,minmax(0,1fr))] md:items-center md:rounded-full md:bg-white/20 md:px-4 md:py-2'>
+          <div className='flex items-center gap-4 px-2 py-3 md:contents'>
+            <GlazedLine className='h-10 w-16 md:mx-auto md:w-full md:max-w-[5rem]' />
+            <div className='flex-1 md:col-span-3 md:pl-2'><IdentityGlaze /></div>
+          </div>
+          <div className='grid grid-cols-2 md:contents'>
+            {['arbitrum', 'base', 'degen', 'main', 'total'].map(label => (
+              <div key={label} className={label === 'total' ? 'col-span-2 flex h-[52px] items-center justify-between px-4 md:col-span-1 md:h-auto md:justify-center md:px-0' : 'flex h-[61px] items-center justify-between border-t border-white/20 px-4 md:col-span-2 md:h-auto md:justify-center md:border-0 md:px-0'}>
+                <span className='text-lg text-white/60 md:hidden'>{label}</span>
+                <GlazedLine className='h-3 w-10' />
+              </div>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
 function ResolvedAddressCell({ address }: { address: string }) {
-  const humanReadableName = trpc.web3.fetchHumanReadableName.useQuery({
-    address,
-  });
+  const humanReadableName = trpc.web3.fetchHumanReadableName.useQuery(
+    { address: address.toLowerCase() },
+    { staleTime: 60 * 60_000, refetchOnWindowFocus: false, retry: false }
+  );
+  if (humanReadableName.isPending) return <IdentityGlaze />;
   return (
     <span className='relative'>
       {formatUserName(
@@ -51,7 +108,7 @@ function UserDisplay({
   isLoading?: boolean;
 }) {
   if (isLoading) {
-    return <>{formatUserName(address)}</>;
+    return <IdentityGlaze />;
   }
 
   if (!user) {
@@ -123,7 +180,14 @@ export default function HighScoresPage() {
   });
 
   const leaderboardData = leaderboardResult.data?.leaderboard;
-  const userRankData = leaderboardResult.data?.userData;
+  const [lastRank, setLastRank] = useState<typeof leaderboardResult.data>();
+  useEffect(() => {
+    if (leaderboardResult.data) setLastRank(leaderboardResult.data);
+  }, [leaderboardResult.data]);
+  const userRankData = leaderboardResult.data
+    ? leaderboardResult.data.userData
+    : lastRank?.userData?.data[0].toLowerCase() === account.address?.toLowerCase()
+      ? lastRank?.userData : undefined;
   const paginationData = leaderboardResult.data?.pagination;
 
   useEffect(() => {
@@ -149,11 +213,11 @@ export default function HighScoresPage() {
   ]);
 
   const loadMore = useCallback(() => {
-    if (!leaderboardResult.isLoading && !isLoadingMore && hasMore) {
+    if (leaderboardData && !leaderboardResult.isLoading && !isLoadingMore && hasMore) {
       setIsLoadingMore(true);
       setCurrentPage((prev) => prev + 1);
     }
-  }, [leaderboardResult.isLoading, isLoadingMore, hasMore]);
+  }, [leaderboardData, leaderboardResult.isLoading, isLoadingMore, hasMore]);
 
   const allAddresses = useMemo(() => {
     const addresses = Array.from(
@@ -164,7 +228,7 @@ export default function HighScoresPage() {
           ...(account.isConnected && account.address
             ? [account.address.toLowerCase()]
             : []),
-        ].filter(Boolean)
+        ].filter(Boolean).map(address => address.toLowerCase())
       )
     );
     return addresses;
@@ -178,19 +242,34 @@ export default function HighScoresPage() {
       enabled: !!allAddresses.length,
       refetchOnMount: true,
       refetchOnWindowFocus: false,
-      staleTime: 0,
+      staleTime: 60_000,
       retry: 2,
       retryDelay: 1000,
     }
   );
 
-  const user = usersQuery.data?.find(
-    (user) =>
-      user.address.toLocaleLowerCase() === account.address?.toLocaleLowerCase()
-  );
+  // Changing pages changes the batch query key. Keep the last completed
+  // results (including missing profiles) until the next batch is ready.
+  const [previousProfiles, setPreviousProfiles] = useState(new Map<string, UserData>());
+  const incomingProfiles = useMemo(() => {
+    if (!usersQuery.data) return undefined;
+    const next = new Map<string, UserData>();
+    for (const address of allAddresses) next.set(address, undefined);
+    for (const profile of usersQuery.data) next.set(profile.address.toLowerCase(), profile);
+    return next;
+  }, [usersQuery.data, allAddresses]);
+  const profiles = incomingProfiles ?? previousProfiles;
+  useEffect(() => {
+    if (incomingProfiles) setPreviousProfiles(incomingProfiles);
+  }, [incomingProfiles]);
+  const waitingFor = (address: string) =>
+    !profiles.has(address.toLowerCase()) && !usersQuery.isError;
+  const wallet = account.address?.toLowerCase();
+  const user = wallet ? profiles.get(wallet) : undefined;
 
   return (
     <div className='min-h-screen bg-gradient-to-b from-[#2a81d5] via-[#70aae2] to-[#6fa9e1] dark:from-[#0d1b2e] dark:via-[#1a3a5c] dark:to-[#15304f] p-6  pb-24 text-white font-mono'>
+      <style>{glazeCss}</style>
       <div className='max-w-7xl mx-auto'>
         <header className='text-center mb-10'>
           <h1 className='text-5xl font-mono'>poidh high scores</h1>
@@ -207,20 +286,19 @@ export default function HighScoresPage() {
             <div className='col-span-1 text-center'>total</div>
           </div>
 
-          <InfiniteScroll
+          {leaderboardResult.isError && (
+            <button type='button' className='mx-auto block py-4 underline' onClick={() => leaderboardResult.refetch()}>Couldn’t load scores · retry</button>
+          )}
+          {!allLeaderboardData.length && (leaderboardResult.isPending || !!leaderboardData?.length) && <LoadingRows count={10} />}
+          {allLeaderboardData.length > 0 && <InfiniteScroll
             pageStart={1}
             loadMore={loadMore}
-            hasMore={hasMore && !isLoadingMore}
-            loader={
-              <div className='text-center py-20 text-white/60 animate-pulse'>
-                loading…
-              </div>
-            }
+            hasMore={!!allLeaderboardData.length && hasMore && !isLoadingMore && !leaderboardResult.isError}
             threshold={200}
           >
             <div className='hidden md:block'>
               <div className='space-y-3'>
-                {user && (
+                {wallet && account.isConnected && (
                   <div
                     className='
                     flex flex-col bg-white/20 backdrop-blur-md border border-white/30 rounded-2xl px-4 py-3
@@ -236,16 +314,16 @@ export default function HighScoresPage() {
                     </div>
                     <div className='md:col-span-3 flex items-center gap-2 pl-2 pr-3'>
                       <Link
-                        href={`/account/${user.address}`}
+                        href={`/account/${wallet}`}
                         className='flex-1 flex items-center justify-start min-w-0'
                       >
                         <UserDisplay
                           user={user}
-                          address={user.address.toLowerCase()}
-                          isLoading={usersQuery.isLoading}
+                          address={wallet}
+                          isLoading={waitingFor(wallet)}
                         />
                       </Link>
-                      {usersQuery.data && (
+                      {user && (
                         <div className='flex items-center gap-2 flex-shrink-0'>
                           {user.farcasterTag && (
                             <FarcasterProfileLink
@@ -281,7 +359,7 @@ export default function HighScoresPage() {
                     </div>
                     <div className='md:col-span-2 md:border-l border-white/30'>
                       <ScoreCell
-                        address={user.address}
+                        address={wallet}
                         className='flex justify-between md:justify-center md:text-center md:items-center p-2 md:p-0'
                       >
                         <span className='text-base md:hidden'>arbitrum</span>
@@ -290,7 +368,7 @@ export default function HighScoresPage() {
                     </div>
                     <div className='md:col-span-2 md:border-l border-white/30'>
                       <ScoreCell
-                        address={user.address}
+                        address={wallet}
                         className='flex justify-between md:justify-center md:text-center md:items-center p-2 md:p-0'
                       >
                         <span className='text-base md:hidden'>base</span>
@@ -299,7 +377,7 @@ export default function HighScoresPage() {
                     </div>
                     <div className='md:col-span-2 md:border-l border-white/30'>
                       <ScoreCell
-                        address={user.address}
+                        address={wallet}
                         className='flex justify-between md:justify-center md:text-center md:items-center p-2 md:p-0'
                       >
                         <span className='text-base md:hidden'>degen</span>
@@ -308,7 +386,7 @@ export default function HighScoresPage() {
                     </div>
                     <div className='md:col-span-2 md:border-l border-white/30'>
                       <ScoreCell
-                        address={user.address}
+                        address={wallet}
                         className='flex justify-between md:justify-center md:text-center md:items-center p-2 md:p-0'
                       >
                         <span className='text-base md:hidden'>mainnet</span>
@@ -324,9 +402,7 @@ export default function HighScoresPage() {
 
                 {allLeaderboardData?.map(([address, scores], index) => {
                   const rank = index + 1;
-                  const currentUser = usersQuery.data?.find(
-                    (user) => address === user.address
-                  );
+                  const currentUser = profiles.get(address.toLowerCase());
                   return (
                     <div
                       key={address}
@@ -349,7 +425,7 @@ export default function HighScoresPage() {
                           <UserDisplay
                             user={currentUser}
                             address={address}
-                            isLoading={usersQuery.isLoading}
+                            isLoading={waitingFor(address)}
                           />
                         </Link>
                         {currentUser && (
@@ -447,15 +523,13 @@ export default function HighScoresPage() {
                   }}
                   user={user}
                   isCurrentUser={true}
-                  isLoading={usersQuery.isLoading}
+                  isLoading={waitingFor(account.address)}
                 />
               )}
 
               {allLeaderboardData?.map(([address, scores], index) => {
                 const rank = index + 1;
-                const currentUser = usersQuery.data?.find(
-                  (user) => address === user.address
-                );
+                const currentUser = profiles.get(address.toLowerCase());
 
                 return (
                   <LeaderboardCardMobile
@@ -464,12 +538,13 @@ export default function HighScoresPage() {
                     address={address}
                     scores={scores}
                     user={currentUser}
-                    isLoading={usersQuery.isLoading}
+                    isLoading={waitingFor(address)}
                   />
                 );
               })}
             </div>
-          </InfiniteScroll>
+          </InfiniteScroll>}
+          {isLoadingMore && !leaderboardResult.isError && <div className='mt-3'><LoadingRows count={2} /></div>}
         </main>
       </div>
       <Navbar type='bounty' />
