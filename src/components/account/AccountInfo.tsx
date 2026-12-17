@@ -57,6 +57,8 @@ export default function AccountInfo({ address }: { address: string }) {
     {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
       enabled: !!address && currentSection === 'nfts',
+      staleTime: 60_000,
+      refetchOnWindowFocus: false,
     }
   );
 
@@ -65,6 +67,8 @@ export default function AccountInfo({ address }: { address: string }) {
     {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
       enabled: !!address && currentSection === 'claims',
+      staleTime: 60_000,
+      refetchOnWindowFocus: false,
     }
   );
   const bounties = trpc.accounts.bounties.useInfiniteQuery(
@@ -72,6 +76,8 @@ export default function AccountInfo({ address }: { address: string }) {
     {
       getNextPageParam: (lastPage) => lastPage.nextCursor,
       enabled: !!address && currentSection === 'bounties',
+      staleTime: 60_000,
+      refetchOnWindowFocus: false,
     }
   );
 
