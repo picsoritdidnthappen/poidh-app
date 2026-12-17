@@ -10,7 +10,12 @@ import type { ChainId } from '@/utils/types';
 
 type Props = { album: string; chainId: number; id: number; compact: boolean };
 type Overview = {
-  stats: { bounties: number; claims: number; totalRewardsPaid: number | null };
+  stats: {
+    bounties: number;
+    claims: number;
+    members: number;
+    totalRewardsPaid: number | null;
+  };
 };
 type Trending = {
   trendingBounties: {
@@ -50,22 +55,24 @@ function DesktopDiscovery({ album, chainId, id, compact }: Props) {
     { album: slug, status: 'open', limit: 4 },
     { ...options, enabled: !!slug }
   );
+  const isOther = (b: { id: number; chainId: number }) =>
+    (b.id !== id || b.chainId !== chainId) &&
+    [1, 42161, 8453].includes(b.chainId);
+  const albumRows = slug ? (related.data?.items ?? []).filter(isOther) : [];
+  // Wait for the album result before enabling or displaying cached trending data.
+  const showTrending = !slug || (!related.isPending && albumRows.length === 0);
   const trending = useQuery({
     queryKey: ['poidh-feed-trending'],
     queryFn: ({ signal }) => read<Trending>('/api/feed/trending', signal),
     ...options,
-    enabled: !slug,
+    enabled: showTrending,
   });
   const stats = overview.data?.stats;
   const rows = (
-    slug ? related.data?.items ?? [] : trending.data?.trendingBounties ?? []
-  )
-    .filter(
-      (b) =>
-        (b.id !== id || b.chainId !== chainId) &&
-        [1, 42161, 8453].includes(b.chainId)
-    )
-    .slice(0, 3);
+    showTrending
+      ? (trending.data?.trendingBounties ?? []).filter(isOther)
+      : albumRows
+  ).slice(0, 3);
   const albumPath = '/a/' + encodeURIComponent(album);
   const list = rows.map((b) => {
     const chain = getChainById({ chainId: b.chainId as ChainId });
@@ -89,7 +96,7 @@ function DesktopDiscovery({ album, chainId, id, compact }: Props) {
       </Link>
     );
   });
-  const title = slug ? 'more in this album' : '🔥 trending bounties';
+  const title = showTrending ? '🔥 trending bounties' : 'more in this album';
   return (
     <>
       {album && (
@@ -104,7 +111,17 @@ function DesktopDiscovery({ album, chainId, id, compact }: Props) {
           </div>
           {stats && (
             <div className='mt-2 text-xs leading-5 opacity-80'>
-              {stats.bounties} bounties · {stats.claims} claims
+              <span className='inline-block'>
+                {stats.bounties} {stats.bounties === 1 ? 'bounty' : 'bounties'}
+              </span>
+              {' · '}
+              <span className='inline-block'>
+                {stats.claims} {stats.claims === 1 ? 'claim' : 'claims'}
+              </span>
+              {' · '}
+              <span className='inline-block'>
+                {stats.members} {stats.members === 1 ? 'user' : 'users'}
+              </span>
               {stats.totalRewardsPaid != null && (
                 <div>{usd.format(stats.totalRewardsPaid)} paid out</div>
               )}
@@ -113,7 +130,7 @@ function DesktopDiscovery({ album, chainId, id, compact }: Props) {
         </Link>
       )}
       {list.length > 0 &&
-        (compact ? (
+        (compact && !showTrending ? (
           <details className={panel}>
             <summary className='cursor-pointer p-4 font-semibold'>
               {title}
