@@ -65,6 +65,10 @@ export const bountiesRouter = {
 
       return {
         ...bountyData,
+        // Jango's display correction for Mainnet #56, shared with OG and Farcaster.
+        title: bountyData.chainId === 1 && bountyData.id === 56
+          ? bountyData.title.replace(/^🍊\uFE0F?/u, '🧃')
+          : bountyData.title,
         createdAt: bountyData.createdAt.toNumber(),
         extra: extraData,
         hasClaims: claims.length > 0,
