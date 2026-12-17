@@ -53,7 +53,7 @@ function CommentForm({
 }: CommentFormProps) {
   return (
     <form className={className} onSubmit={onSubmit}>
-      <div className='flex-1 space-y-3'>
+      <div className='min-w-0 flex-1 space-y-3'>
         <textarea
           value={value}
           onChange={(event) => onChange(event.target.value)}
@@ -347,7 +347,7 @@ export default function CommentsSection(props: CommentsSectionProps) {
     <>
       <div className='w-full h-4 border-t border-dashed border-white ' />
 
-      <div id='comments-section' className='xl:w-1/2 w:full pt-8 poidh-comment-section'>
+      <div id='comments-section' className='w-full min-w-0 [overflow-wrap:anywhere] pt-8 poidh-comment-section'>
         <span className='text-xl font-bold text-left my-2 sm:my-4 lowercase'>
           Comments
         </span>
@@ -392,7 +392,7 @@ export default function CommentsSection(props: CommentsSectionProps) {
               />
             ))
           ) : (
-            <div className='py-4 text-white/60 text-sm mt-12 text-center xl:w-[200%]'>
+            <div className='py-4 text-white/60 text-sm mt-12 text-center w-full'>
               Comments will appear here
             </div>
           )}
@@ -445,7 +445,7 @@ function CommentThread({
   return (
     <div
       className={`${
-        level > 0 ? 'ml-2 sm:ml-8 border-l border-white/20 pl-2 sm:pl-4' : ''
+        level > 0 && level <= 3 ? 'ml-2 sm:ml-8 border-l border-white/20 pl-2 sm:pl-4' : ''
       }`}
     >
       <Comment
