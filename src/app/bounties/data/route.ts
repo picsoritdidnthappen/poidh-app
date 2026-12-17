@@ -15,6 +15,7 @@ const CORS_HEADERS = {
 
 const CACHE_HEADERS = {
   'Cache-Control': 'public, max-age=30, stale-while-revalidate=300',
+  'Vercel-CDN-Cache-Control': 'public, s-maxage=60',
 };
 
 export async function OPTIONS() {
@@ -31,6 +32,7 @@ export async function GET(req: NextRequest) {
   const bounties = await prisma.bounties.findMany({
     include: {
       claims: {
+        select: { id: true },
         take: 1,
         where: { ban: { none: {} } },
       },
