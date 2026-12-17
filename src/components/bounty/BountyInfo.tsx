@@ -555,6 +555,8 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
           '[poidh-game.vercel.app](https://poidh-game.vercel.app/)'
         ).trimEnd() +
         '\n\n![Proof or Rug](https://pbs.twimg.com/media/HZeH-ULawAAx7QE?format=jpg&name=medium)'
+      : chain.id === 1 && bounty.data.id === 56
+      ? bounty.data.description.replace(/:tangerine:(?=\s*$)/i, '🧃')
       : bounty.data.description;
 
   const createdAt = new Date(bounty.data.createdAt * 1000);
