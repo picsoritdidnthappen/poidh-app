@@ -22,7 +22,6 @@ export default function BountyPage({
   const { showSuccessCreationModal } = searchParams;
 
   const chain = useChainInfo();
-  const [actionSlot, setActionSlot] = useState<HTMLDivElement | null>(null);
   const [isShareModalOpen, setIsShareModalOpen] = useState(false);
   const [isHowItWorksModalOpen, setIsHowItWorksModalOpen] = useState(false);
   const [isSuccessCreationModalOpen, setIsSuccessCreationModalOpen] = useState(
@@ -161,7 +160,6 @@ export default function BountyPage({
         </button>
 
         <BountyInfo
-          actionRef={setActionSlot}
           isShareModalOpen={isShareModalOpen}
           isHowItWorksModalOpen={isHowItWorksModalOpen}
           bountyId={Number(params.id)}
@@ -178,7 +176,7 @@ export default function BountyPage({
       </div>
 
       {!isShareModalOpen && !isHowItWorksModalOpen && (
-        <Navbar actionSlot={actionSlot} type='claim' bountyId={params.id} />
+        <Navbar type='claim' bountyId={params.id} />
       )}
 
       <div className='h-80' />
