@@ -1,6 +1,5 @@
 'use client';
 
-import Portal from '@mui/material/Portal';
 import GameButton, { PlainGameButton } from '@/components/global/GameButton';
 import { useEffect, useState, type ReactNode } from 'react';
 import { useAccount } from 'wagmi';
@@ -25,9 +24,7 @@ import { toast } from 'react-toastify';
 export default function Navbar({
   type,
   bountyId,
-  actionSlot,
 }: {
-  actionSlot?: HTMLDivElement | null;
   type: 'claim' | 'bounty';
   bountyId?: string;
 }) {
@@ -309,22 +306,9 @@ export default function Navbar({
   // Desktop view
   return (
     <div className='fixed bottom-16 z-40 w-full flex justify-center items-center lg:flex-col how-it-works-hidden'>
-      {actionSlot && !showForm && (
-        <Portal container={actionSlot}>
-          <button
-            type='button'
-            onClick={handleClick}
-            className='how-it-works-hidden flex items-center justify-center gap-2 rounded-full border border-white/30 bg-poidhRed px-4 py-2.5 text-sm font-semibold text-white transition hover:brightness-110 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2'
-          >
-            <span aria-hidden='true'>🎁</span> create {createType}
-          </button>
-        </Portal>
-      )}
       {!showForm && (
         <div
-          className={`absolute button bottom-0 flex cursor-pointer flex-col items-center justify-center ${
-            actionSlot ? 'lg:hidden' : ''
-          }`}
+          className='absolute button bottom-0 flex cursor-pointer flex-col items-center justify-center'
           onClick={handleClick}
         >
           <GameButton />
