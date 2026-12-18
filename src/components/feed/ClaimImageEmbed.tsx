@@ -99,17 +99,20 @@ export default function ClaimImageEmbed({ claim, bountyId, chainId, activityAddr
         </div>
         {/* Keep the native video controls clear of the caption. */}
         <div
-          className={`z-10 flex w-full items-center gap-3 border-t border-white/25 bg-slate-950/60 px-4 py-2.5 text-white backdrop-blur-md sm:px-5 sm:py-3 ${
+          className={`z-10 flex w-full items-center gap-3 px-4 py-2.5 text-white sm:px-5 sm:py-3 ${
             hasVideo ? 'relative' : 'absolute inset-x-0 bottom-0'
           }`}
         >
+          {/* Match LatestClaimImages: fade behind the frosted layer, then draw sharp text. */}
+          <div aria-hidden='true' className='pointer-events-none absolute inset-x-0 bottom-0 h-[150%] sm:h-[140%] bg-gradient-to-t from-black/20 via-white/[0.08] to-transparent' />
+          <div aria-hidden='true' className='pointer-events-none absolute inset-0 backdrop-blur-[7px] bg-white/[0.14]' />
           <h3
             title={title}
-            className='font-family-geist min-w-0 flex-1 line-clamp-2 text-sm font-semibold leading-snug drop-shadow-sm [overflow-wrap:anywhere] sm:text-base'
+            className='relative font-family-geist min-w-0 flex-1 line-clamp-2 text-sm font-semibold leading-snug drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)] [overflow-wrap:anywhere] sm:text-base'
           >
             {title}
           </h3>
-          <span aria-hidden='true' className='flex shrink-0 opacity-80 [&>svg]:stroke-current'>
+          <span aria-hidden='true' className='relative flex shrink-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)] [&>svg]:stroke-current'>
             <ArrowIcon />
           </span>
         </div>
