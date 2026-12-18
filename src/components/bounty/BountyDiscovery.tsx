@@ -1,6 +1,5 @@
 'use client';
 
-import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
 import { formatEther } from 'viem';
@@ -8,7 +7,13 @@ import { trpc } from '@/trpc/client';
 import { getChainById } from '@/utils/config';
 import type { ChainId } from '@/utils/types';
 
-type Props = { album: string; chainId: number; id: number; compact: boolean };
+type Props = {
+  album: string;
+  chainId: number;
+  id: number;
+  compact: boolean;
+  allowTrending: boolean;
+};
 type Overview = {
   stats: {
     bounties: number;
@@ -39,7 +44,13 @@ async function read<T>(url: string, signal: AbortSignal): Promise<T> {
   return response.json();
 }
 
-function DesktopDiscovery({ album, chainId, id, compact }: Props) {
+export default function BountyDiscovery({
+  album,
+  chainId,
+  id,
+  compact,
+  allowTrending,
+}: Props) {
   const slug = album.toLowerCase();
   const overview = useQuery({
     queryKey: ['album-info', slug],
@@ -60,7 +71,8 @@ function DesktopDiscovery({ album, chainId, id, compact }: Props) {
     [1, 42161, 8453].includes(b.chainId);
   const albumRows = slug ? (related.data?.items ?? []).filter(isOther) : [];
   // Wait for the album result before enabling or displaying cached trending data.
-  const showTrending = !slug || (!related.isPending && albumRows.length === 0);
+  const showTrending =
+    allowTrending && (!slug || (!related.isPending && albumRows.length === 0));
   const trending = useQuery({
     queryKey: ['poidh-feed-trending'],
     queryFn: ({ signal }) => read<Trending>('/api/feed/trending', signal),
@@ -145,16 +157,4 @@ function DesktopDiscovery({ album, chainId, id, compact }: Props) {
         ))}
     </>
   );
-}
-
-export default function BountyDiscovery(props: Props) {
-  const [desktop, setDesktop] = useState(false);
-  useEffect(() => {
-    const media = window.matchMedia('(min-width: 1024px)');
-    const update = () => setDesktop(media.matches);
-    update();
-    media.addEventListener('change', update);
-    return () => media.removeEventListener('change', update);
-  }, []);
-  return desktop ? <DesktopDiscovery {...props} /> : null;
 }
