@@ -33,8 +33,17 @@ import HowItWorksModal from '@/components/bounty/HowItWorksModal';
 import DynamicChainIcon from '@/components/global/DynamicChainIcon';
 import FormBounty, { type BountyDraftFields } from './FormBounty';
 
-const bountyStatusClass =
-  'inline-flex items-center justify-center whitespace-nowrap rounded-md border px-5 py-2';
+function CompletedStatus() {
+  return (
+    <span className='inline-flex shrink-0 items-center gap-1.5 text-xs'>
+      <span
+        aria-hidden='true'
+        className='h-2 w-2 rounded-full bg-yellow-300 dark:bg-amber-300 [html.cyber_&]:!bg-cyan-300 [html.christmas_&]:!bg-yellow-300'
+      />
+      bounty completed
+    </span>
+  );
+}
 
 type RelaunchTarget = { id: number; chain: BountyDraftFields['chain'] };
 
@@ -96,7 +105,7 @@ function CreatorCard({ address }: { address: string }) {
       <div className='px-4 py-4'>
         <h2 className='mb-2 text-sm font-semibold'>created by</h2>
         <div className='flex min-w-0 items-center gap-2'>
-          <div className='flex min-w-0 flex-1 items-center gap-2 normal-case [overflow-wrap:anywhere]'>
+          <div className='flex min-w-0 items-center gap-2 normal-case [overflow-wrap:anywhere]'>
             <DisplayAddress address={address} pfpSize={30} showPfpIfExists showFallbackPfp showLoadingSkeleton />
           </div>
           <div className='flex shrink-0 items-center gap-2'>
@@ -666,8 +675,11 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
           className='min-w-0 lg:col-start-2 lg:[grid-row:1/3] lg:self-start lg:w-full lg:sticky lg:top-[min(1rem,calc(100dvh-3.5rem-var(--sidebar-height)))] lg:space-y-3 lg:pr-1'
         >
           <section className='lg:flex lg:flex-col lg:rounded-xl lg:border lg:border-white/30 bg-whiteblue max-lg:!bg-transparent lg:p-4'>
-            <div className='hidden lg:flex lg:order-first items-center justify-between gap-2 mb-2 text-sm'>
+            <div className='hidden lg:flex flex-wrap lg:order-first items-center justify-between gap-2 mb-2 text-sm'>
               <h2 className='font-semibold'>bounty reward</h2>
+              {!bounty.data.inProgress && !bounty.data.isCanceled && (
+                <CompletedStatus />
+              )}
               {bounty.data.inProgress && !bounty.data.isCanceled && (
                 <span className='inline-flex items-center gap-1.5 text-xs'>
                   <span
@@ -798,15 +810,16 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
                   </button>
                 )
               ) : (
-                <div className='mt-5 grid w-fit grid-flow-col auto-cols-fr gap-2 lg:grid-flow-row'>
-                  <span
-                    className={cn(
-                      bountyStatusClass,
-                      'border-poidhRed bg-poidhRed text-white'
-                    )}
-                  >
-                    {bounty.data.isCanceled ? 'canceled' : 'accepted'}
-                  </span>
+                <div className={cn('mt-5 flex w-full flex-col gap-2', !relaunchChain && !bounty.data.isCanceled && 'lg:hidden')}>
+                  {bounty.data.isCanceled ? (
+                    <span className='self-start rounded-md border border-poidhRed bg-poidhRed px-5 py-2 text-white'>
+                      canceled
+                    </span>
+                  ) : (
+                    <div className='lg:hidden'>
+                      <CompletedStatus />
+                    </div>
+                  )}
                   {relaunchChain && (
                     <button
                       type='button'
@@ -815,10 +828,7 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
                       }
                       disabled={relaunch.isPending}
                       aria-busy={relaunch.isPending}
-                      className={cn(
-                        bountyStatusClass,
-                        'poidh-funding-gradient gap-1.5 disabled:cursor-wait disabled:opacity-60'
-                      )}
+                      className='poidh-funding-gradient inline-flex w-full items-center justify-center gap-1.5 rounded-md border px-5 py-2 disabled:cursor-wait disabled:opacity-60'
                     >
                       <span aria-hidden='true'>🚀</span>
                       relaunch
