@@ -132,7 +132,9 @@ function MiniChart({ buckets, series, colors, cumulative, dailyAverage, onSelect
     return () => observer.disconnect();
   }, []);
 
-  const left = 55, top = 20, bottom = 38, height = 300;
+  // Reserve a stable label row above the full-height selection on narrow charts.
+  const compact = containerWidth < 640;
+  const left = 55, top = compact ? 38 : 20, bottom = 38, height = 300;
   const plotHeight = height - top - bottom;
   const width = Math.max(1, containerWidth);
   const plotWidth = Math.max(1, width - left - 15);
@@ -168,7 +170,10 @@ function MiniChart({ buckets, series, colors, cumulative, dailyAverage, onSelect
   const labelInset = Math.min(width / 2, activeLabel.length * valueFontSize * 0.32 + 4);
   const activeLabelX = Math.max(labelInset, Math.min(width - labelInset, xx(activeIndex)));
 
-  if (!buckets.length) return <div className='py-24 text-center text-white/70'>no indexed activity for this range</div>;
+  const pillWidth = Math.min(Math.max(0, width - 4), Math.max(40, activeLabel.length * 9 + 18));
+  const pillX = Math.max(2, Math.min(width - pillWidth - 2, xx(activeIndex) - pillWidth / 2));
+
+  if (!buckets.length) return <div ref={chartRef} className='py-24 text-center text-white/70'>no indexed activity for this range</div>;
   return (
     <div ref={chartRef} className='w-full min-w-0 overflow-hidden pb-2' aria-label={`${metric === 'eth' ? 'ETH protocol volume' : 'Transaction activity'} chart; click a bar to see transactions in the selected period`}>
       <svg viewBox={`0 0 ${width} ${height}`} width='100%' height={height} className='block w-full' role='img' aria-label={metric === 'eth' ? 'poidh indexed ETH protocol volume' : 'poidh indexed transaction history'}>
@@ -200,14 +205,26 @@ function MiniChart({ buckets, series, colors, cumulative, dailyAverage, onSelect
               onPointerCancel={() => setHoveredBucket(null)}
               onFocus={(e) => { if (e.currentTarget.matches(':focus-visible')) setFocusedBucket(bucket); }}
               onBlur={() => setFocusedBucket(null)}
-              onClick={() => onSelect(bucket)}
+              onClick={() => {
+                setHoveredBucket(null);
+                setFocusedBucket(null);
+                onSelect(bucket);
+              }}
               onKeyDown={(e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSelect(bucket); } }}
             />
           </g>;
         })}
         {cumulative && <path d={cumulativePath} stroke='#f9fbff' fill='none' strokeWidth={2.5} strokeLinejoin='round' pointerEvents='none' />}
         {dailyAverage && <path d={averagePath} stroke='#fff4bd' fill='none' strokeWidth={2} strokeDasharray='6 4' pointerEvents='none' />}
-        {activeIndex >= 0 && (
+        {activeIndex >= 0 && compact && (
+          <g pointerEvents='none' aria-hidden='true'>
+            <path d={`M${xx(activeIndex) - 5} 25 h10 l-5 9 Z`} fill='#fff' />
+            <rect x={pillX} y={1} width={pillWidth} height={26} rx={9} fill='#fff' />
+            <text x={pillX + pillWidth / 2} y={19} textAnchor='middle'
+              fontSize={14} fontWeight={700} fill='#122941'>{activeLabel}</text>
+          </g>
+        )}
+        {activeIndex >= 0 && !compact && (
           <text
             x={activeLabelX}
             y={Math.max(valueFontSize + 2, yy(values[activeIndex]) - 9)}
