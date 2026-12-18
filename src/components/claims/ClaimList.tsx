@@ -16,8 +16,9 @@ export default function ClaimList({
   return (
     <>
       {votingClaim && (
-        <div className='votingStarted w-full min-w-0 px-4 py-4 flex flex-col lg:grid lg:grid-cols-2 lg:gap-x-5 xl:gap-x-6 lg:px-0 lg:items-center'>
-          <div className='min-w-0 mt-5'>
+        <div className='votingStarted w-full min-w-0 px-4 py-4 flex flex-col lg:grid lg:grid-cols-2 lg:gap-x-5 xl:gap-x-6 lg:px-0 lg:items-stretch lg:pt-9'>
+          {/* Keep the claim's reaction controls in their own row below both panels. */}
+          <div className='min-w-0 mt-5 lg:contents'>
             <ClaimItem
               claim={{
                 ...votingClaim,
@@ -25,10 +26,10 @@ export default function ClaimList({
               }}
             />
           </div>
-          <div className='min-w-0'>
+          <div className='min-w-0 lg:col-start-2 lg:row-start-1 lg:flex'>
             <Voting
-              bountyId={claims?.[0].bountyId}
-              isAcceptedBounty={claims.some((claim) => claim.isAccepted)}
+              bountyId={votingClaim.bountyId}
+              isAcceptedBounty={votingClaim.isAccepted || claims.some((claim) => claim.isAccepted)}
               votingClaim={votingClaim}
             />
           </div>
