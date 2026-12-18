@@ -460,6 +460,23 @@ export async function GET(
               )
               : bountyData.chainId === 1 && bountyData.id === 51
                 ? `${bountyData.description.trimEnd()}\n\n**📅 Deadline to submit a claim: December 31, 2026 at 11:59 PM PST.**`
+              : bountyData.chainId === 8453 && bountyData.id === 1617
+              ? bountyData.description
+                  .replace(/\r?\nBounty #002 — Give Your Agent a Computational Research Laboratory[\s\S]*$/, '')
+                  .replace(
+                    'https://github.com/ivxxbeats/DartLab-Genome/discussions/8',
+                    'https://github.com/ivxxbeats/DartLab-Genome/discussions/12'
+                  )
+              : bountyData.chainId === 8453 && bountyData.id === 1618
+              ? bountyData.description
+                  .replace(
+                    /^(Official rules and submission thread:\r?\n)#12[ \t]*$/m,
+                    '$1https://github.com/ivxxbeats/DartLab-Genome/discussions/8'
+                  )
+                  .replace(
+                    /^(Companion research bounty:\r?\n)#8[ \t]*$/m,
+                    '$1https://github.com/ivxxbeats/DartLab-Genome/discussions/12'
+                  )
               : bountyData.description,
 
         extra: extraData,
