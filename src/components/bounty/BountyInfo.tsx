@@ -631,6 +631,23 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
           /^ {6}/gm,
           ''
         )
+      : chain.id === 8453 && bounty.data.id === 1617
+      ? bounty.data.description
+          .replace(/\r?\nBounty #002 — Give Your Agent a Computational Research Laboratory[\s\S]*$/, '')
+          .replace(
+            'https://github.com/ivxxbeats/DartLab-Genome/discussions/8',
+            'https://github.com/ivxxbeats/DartLab-Genome/discussions/12'
+          )
+      : chain.id === 8453 && bounty.data.id === 1618
+      ? bounty.data.description
+          .replace(
+            /^(Official rules and submission thread:\r?\n)#12[ \t]*$/m,
+            '$1https://github.com/ivxxbeats/DartLab-Genome/discussions/8'
+          )
+          .replace(
+            /^(Companion research bounty:\r?\n)#8[ \t]*$/m,
+            '$1https://github.com/ivxxbeats/DartLab-Genome/discussions/12'
+          )
       : chain.id === 8453 && bounty.data.id === 1520
       ? bounty.data.description.replace(
           /^fully offline AI models as far as I could,/,
