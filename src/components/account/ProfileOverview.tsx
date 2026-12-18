@@ -110,9 +110,6 @@ function BadgeArt({ badge }: { badge: ProfileAchievement }) {
             <path d={glyphs[badge.icon]} fill={`url(#${glyphId})`} fillRule='evenodd' />
           </g>
           <path d='M16 35h8v1h-8z' fill={palette.light} opacity='.8' />
-          <g fill='#fff' className='origin-center [transform-box:fill-box] motion-safe:transition-transform motion-safe:group-hover:scale-125'>
-            <path d='M33 0h2v3h3v2h-3v3h-2V5h-3V3h3z' />
-          </g>
           <path d='M2 29h1v2h2v1H3v2H2v-2H0v-1h2z' fill={palette.light} />
         </>
       ) : (
