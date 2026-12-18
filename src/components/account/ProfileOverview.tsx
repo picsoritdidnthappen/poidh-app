@@ -313,3 +313,45 @@ export default function ProfileOverview({ stats, counts, loading, isOwnPage }: P
     </section>
   );
 }
+
+// Keep the profile shelf intact. Only the bounty sidebar limits badges.
+export function CreatorBadges({ stats, counts }: Pick<Props, 'stats' | 'counts'>) {
+  if (!stats || !counts) return null;
+  const totals = {
+    ethPaid: amount(stats.eth.totalPaid.amountCrypto),
+    ethEarned: amount(stats.eth.totalEarn.amountCrypto),
+    degenPaid: amount(stats.degen.totalPaid.amountCrypto),
+    degenEarned: amount(stats.degen.totalEarn.amountCrypto),
+    completedCreatedBounties: amount(counts.completedCreatedBounties),
+    completedBackedBounties: amount(counts.completedBackedBounties),
+    completedClaims: amount(counts.completedClaims),
+  };
+  const { ethPaid, ethEarned, degenPaid, degenEarned, completedCreatedBounties, completedBackedBounties, completedClaims } = totals;
+  if (ethPaid === null || ethEarned === null || degenPaid === null || degenEarned === null ||
+      completedCreatedBounties === null || completedBackedBounties === null || completedClaims === null) return null;
+
+  const unlocked = earnedShelf(getProfileAchievements({
+    ethPaid, ethEarned, degenPaid, degenEarned, completedCreatedBounties, completedBackedBounties, completedClaims,
+  }));
+  const tiers = ['#85dce9', '#f7cd63', '#c5d6ed', '#dca775'];
+  const series = (badge: ProfileAchievement) => badgeSeries.findIndex(group => group.includes(badge.id));
+  const top: ProfileAchievement[] = [];
+  for (const color of tiers) {
+    const tier = unlocked.filter(badge => badge.color === color);
+    const fresh = tier.filter(badge => !top.some(other => series(other) === series(badge)));
+    top.push(...fresh, ...tier.filter(badge => !fresh.includes(badge)));
+    if (top.length >= 3) break;
+  }
+  if (!top.length) return null;
+  return (
+    <ul aria-label='top achievements' className='flex justify-center gap-1 mt-3'>
+      {top.slice(0, 3).map(badge => (
+        <li key={badge.id} title={badge.description}
+          className='group flex min-w-0 flex-1 max-w-[108px] flex-col items-center gap-1 text-center text-[11px] leading-tight font-semibold'>
+          <BadgeArt badge={badge} />
+          <span>{badge.name}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}

@@ -17,8 +17,8 @@ import { CommentsIcon, SortIcon } from '@/components/global/Icons';
 import { ChainId } from '@/utils/types';
 import { ClaimVoteProvider } from '../claims/ClaimVoteButtons';
 
-const PAGE_SIZE = 9;
-const SKELETON_COUNT = 3;
+const PAGE_SIZE = 10;
+const SKELETON_COUNT = 4;
 
 type ClaimSortType = 'date' | 'votes';
 

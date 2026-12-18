@@ -147,7 +147,7 @@ export default function BountyPage({
         }}
       />
 
-      <div className='px-5 lg:px-20'>
+      <div className='px-5 lg:px-8 xl:px-16 2xl:px-20'>
         <button
           type='button'
           onClick={handleBack}
@@ -159,25 +159,35 @@ export default function BountyPage({
           <span className='cursor-pointer hover:underline'>back</span>
         </button>
 
-        <BountyInfo
-          isShareModalOpen={isShareModalOpen}
-          isHowItWorksModalOpen={isHowItWorksModalOpen}
-          bountyId={Number(params.id)}
-          onShareModalStateChange={setIsShareModalOpen}
-          onHowItWorksModalStateChange={setIsHowItWorksModalOpen}
-        />
+        <div className='lg:grid lg:grid-cols-[minmax(0,7fr)_minmax(340px,3fr)] lg:grid-rows-[auto_1fr] lg:items-start lg:gap-x-8 xl:gap-x-12 lg:pt-6 lg:pb-6'>
+          <BountyInfo
+            isShareModalOpen={isShareModalOpen}
+            isHowItWorksModalOpen={isHowItWorksModalOpen}
+            bountyId={Number(params.id)}
+            onShareModalStateChange={setIsShareModalOpen}
+            onHowItWorksModalStateChange={setIsHowItWorksModalOpen}
+          />
 
-        <BountyClaims bountyId={Number(params.id)} />
+          <div className='min-w-0 lg:col-start-1 lg:row-start-2 lg:pt-6'>
+            <BountyClaims bountyId={Number(params.id)} />
 
-        <CommentsSection
-          chainId={chain.id as ChainId}
-          bountyId={Number(bountyId)}
-        />
+            <CommentsSection
+              chainId={chain.id as ChainId}
+              bountyId={Number(bountyId)}
+            />
+
+            {!isShareModalOpen && !isHowItWorksModalOpen && (
+              // Match ClaimList's tracks. The fixed desktop nav uses its static
+              // horizontal position, so center its origin in the second track.
+              <div className='lg:grid lg:h-0 lg:grid-cols-2 lg:gap-x-5 xl:gap-x-6'>
+                <div className='max-lg:[&>div.fixed]:left-0 lg:col-start-2 lg:mx-auto lg:w-0 lg:[&>div.fixed]:w-0'>
+                  <Navbar type='claim' bountyId={params.id} />
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
       </div>
-
-      {!isShareModalOpen && !isHowItWorksModalOpen && (
-        <Navbar type='claim' bountyId={params.id} />
-      )}
 
       <div className='h-80' />
     </>

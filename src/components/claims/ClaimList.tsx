@@ -15,45 +15,40 @@ export default function ClaimList({
 
   return (
     <>
-      <div
-        className={`${
-          votingClaim ? 'votingStarted' : ''
-        } container mx-auto px-4 py-4 flex flex-col gap-0 lg:grid lg:grid-cols-12 lg:gap-x-12 lg:gap-y-0 lg:px-0 lg:items-center`}
-      >
-        {votingClaim && (
-          <>
-            <div className='lg:col-start-3 lg:col-span-4 mt-5'>
-              <ClaimItem
-                claim={{
-                  ...votingClaim,
-                  isVotingOrAcceptedBounty,
-                }}
-              />
-            </div>
-            <div className='lg:col-span-4'>
-              <Voting
-                bountyId={claims?.[0].bountyId}
-                isAcceptedBounty={claims.some((claim) => claim.isAccepted)}
-                votingClaim={votingClaim}
-              />
-            </div>
-            <div className='w-full lg:col-start-3 lg:col-span-8'>
-              <VotingActivityConnected bountyId={votingClaim.bountyId} />
-            </div>
-          </>
-        )}
-      </div>
+      {votingClaim && (
+        <div className='votingStarted w-full min-w-0 px-4 py-4 flex flex-col lg:grid lg:grid-cols-2 lg:gap-x-5 xl:gap-x-6 lg:px-0 lg:items-stretch lg:pt-9'>
+          {/* Keep the claim's reaction controls in their own row below both panels. */}
+          <div className='min-w-0 mt-5 lg:contents'>
+            <ClaimItem
+              claim={{
+                ...votingClaim,
+                isVotingOrAcceptedBounty,
+              }}
+            />
+          </div>
+          <div className='min-w-0 lg:col-start-2 lg:row-start-1 lg:flex'>
+            <Voting
+              bountyId={votingClaim.bountyId}
+              isAcceptedBounty={votingClaim.isAccepted || claims.some((claim) => claim.isAccepted)}
+              votingClaim={votingClaim}
+            />
+          </div>
+          <div className='w-full min-w-0 lg:col-span-2'>
+            <VotingActivityConnected bountyId={votingClaim.bountyId} />
+          </div>
+        </div>
+      )}
 
-      <div className='container mx-auto px-0  py-12 flex flex-col gap-12 lg:grid lg:grid-cols-12 lg:gap-12 lg:px-0'>
+      <div className='w-full min-w-0 py-12 flex flex-col gap-12 lg:grid lg:grid-cols-2 lg:gap-5 xl:gap-6 lg:py-6'>
         {votingClaim && claims.length > 1 && (
-          <p className='col-span-12'>other claims</p>
+          <p className='lg:col-span-2'>other claims</p>
         )}
         {claims
           .filter((claim) => claim.id !== votingClaim?.id)
           .map((claim) => (
             <div
               key={`${claim.chainId}-${claim.id}`}
-              className='lg:col-span-4 otherClaims'
+              className='min-w-0 otherClaims'
             >
               <ClaimItem claim={{ ...claim, isVotingOrAcceptedBounty }} />
             </div>
@@ -95,9 +90,9 @@ export function ClaimItemSkeleton() {
 
 export function ClaimListSkeleton({ count }: { count: number }) {
   return (
-    <div className='container mx-auto px-0 py-12 flex flex-col gap-12 lg:grid lg:grid-cols-12 lg:gap-12 lg:px-0'>
+    <div className='w-full min-w-0 py-12 flex flex-col gap-12 lg:grid lg:grid-cols-2 lg:gap-5 xl:gap-6 lg:py-6'>
       {Array.from({ length: count }, (_, i) => (
-        <div key={i} className='lg:col-span-4'>
+        <div key={i} className='min-w-0'>
           <ClaimItemSkeleton />
         </div>
       ))}

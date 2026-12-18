@@ -38,7 +38,8 @@ export default function ClaimImageEmbed({ claim, bountyId, chainId, activityAddr
   const placeholderSeed = `${chainId}-${claim.id}-${claim.issuer}`;
   const hasMedia = Boolean(media.mediaUrl && !media.mediaError);
   const showFallback = !hasMedia && (media.mediaError || !media.isLoading);
-  const showArrow = showFallback || (hasMedia && !media.isVideo);
+  const hasVideo = hasMedia && media.isVideo;
+  const title = claim.title?.trim() || 'untitled claim';
 
   // GenerativePlaceholder positions a 24% square in the remaining 76%.
   // Preserve its relative position in the cropped frame, even near the edges.
@@ -81,12 +82,9 @@ export default function ClaimImageEmbed({ claim, bountyId, chainId, activityAddr
           <DisplayAddress address={claim.issuer} showPfpIfExists pfpSize={16} />
         </div>
       )}
-      <div role='link' tabIndex={0} aria-label={`Open ${claim.title || 'claim'} bounty`} aria-busy={isNavigating}
+      <div role='link' tabIndex={0} aria-label={`Open ${title} bounty`} aria-busy={isNavigating}
         onClick={handleCardClick} onKeyDown={handleCardKeyDown}
         className={`relative cursor-pointer overflow-hidden transition-all duration-150 focus:outline-none focus:ring-2 focus:ring-white/60 ${isNavigating ? 'scale-[0.99]' : 'active:scale-[0.99]'}`}>
-        <h3 className='px-4 sm:px-5 pb-2 text-base sm:text-lg font-bold leading-snug [overflow-wrap:anywhere]'>
-          {claim.title?.trim() || 'untitled claim'}
-        </h3>
         <div className='relative w-full h-[clamp(12rem,62vw,28rem)] overflow-hidden'>
           {showFallback ? (
             <div
@@ -98,11 +96,25 @@ export default function ClaimImageEmbed({ claim, bountyId, chainId, activityAddr
           ) : (
             <ClaimMedia media={media} seed={placeholderSeed} alt={claim.title || 'claim image'} />
           )}
-          {showArrow && (
-            <span aria-hidden='true' className='pointer-events-none absolute bottom-3 right-6 sm:right-7 z-10 flex rounded-full bg-black/50 text-white [&>svg]:stroke-current [&>svg]:opacity-70'>
-              <ArrowIcon />
-            </span>
-          )}
+        </div>
+        {/* Keep the native video controls clear of the caption. */}
+        <div
+          className={`z-10 flex w-full items-center gap-3 px-4 py-2.5 text-white sm:px-5 sm:py-3 ${
+            hasVideo ? 'relative' : 'absolute inset-x-0 bottom-0'
+          }`}
+        >
+          {/* Match LatestClaimImages: fade behind the frosted layer, then draw sharp text. */}
+          <div aria-hidden='true' className='pointer-events-none absolute inset-x-0 bottom-0 h-[150%] sm:h-[140%] bg-gradient-to-t from-black/20 via-white/[0.08] to-transparent' />
+          <div aria-hidden='true' className='pointer-events-none absolute inset-0 backdrop-blur-[7px] bg-white/[0.14]' />
+          <h3
+            title={title}
+            className='relative font-family-geist min-w-0 flex-1 line-clamp-2 text-sm font-semibold leading-snug drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)] [overflow-wrap:anywhere] sm:text-base'
+          >
+            {title}
+          </h3>
+          <span aria-hidden='true' className='relative flex shrink-0 drop-shadow-[0_1px_2px_rgba(0,0,0,0.5)] [&>svg]:stroke-current'>
+            <ArrowIcon />
+          </span>
         </div>
         {isNavigating && (
           <div className='absolute inset-0 z-30 flex items-center justify-center bg-black/40 backdrop-blur-[1px] pointer-events-none'>
