@@ -105,7 +105,7 @@ function CreatorCard({ address }: { address: string }) {
   return (
     <section className='overflow-hidden rounded-xl border border-white/30 bg-whiteblue'>
       <div className='px-4 py-4'>
-        <h2 className='mb-2 text-sm font-semibold'>created by</h2>
+        <h2 className='font-family-geist mb-2 text-sm font-semibold'>created by</h2>
         <div className='flex min-w-0 items-center gap-2'>
           <div className='flex min-w-0 items-center gap-2 normal-case [overflow-wrap:anywhere]'>
             <DisplayAddress address={address} pfpSize={30} showPfpIfExists showFallbackPfp showLoadingSkeleton />
@@ -686,7 +686,7 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
       <div className='pt-6 lg:contents'>
         <article className='min-w-0 lg:col-start-1 lg:row-start-1'>
           <div className='flex min-w-0 items-start gap-1 lg:block'>
-            <h1 className='min-w-0 max-w-[30ch] lg:max-w-none text-2xl lg:text-4xl normal-case break-words'>
+            <h1 className='font-family-geist min-w-0 max-w-[30ch] lg:max-w-none text-2xl lg:text-4xl normal-case break-words'>
               {bounty.data.title}
             </h1>
             <button
@@ -729,7 +729,7 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
               }}
             >
               <div className='flex shrink-0 items-center justify-between border-b border-white/20 pl-4 pr-2 py-1'>
-                <h2 id='bounty-info-heading' className='text-base font-semibold'>bounty info</h2>
+                <h2 id='bounty-info-heading' className='font-family-geist text-base font-semibold'>bounty info</h2>
                 <button
                   type='button'
                   aria-label='Close bounty information'
@@ -739,10 +739,10 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
                   <CloseIcon size={20} />
                 </button>
               </div>
-              <div className='min-h-0 space-y-3 overflow-y-auto overscroll-y-contain p-3 font-mono [overflow-wrap:anywhere]'>
+              <div className='min-h-0 space-y-3 overflow-y-auto overscroll-y-contain p-3 font-family-geist [&_h2]:[font-family:inherit] [overflow-wrap:anywhere]'>
                 <section className='rounded-xl border border-white/30 bg-whiteblue p-4 text-sm'>
                   <div className='flex flex-wrap items-center justify-between gap-2'>
-                    <h3 className='font-semibold'>bounty reward</h3>
+                    <h3 className='font-family-geist font-semibold'>bounty reward</h3>
                     {rewardStatus ?? <span className='text-xs'>canceled</span>}
                   </div>
                   <div className='my-2 flex flex-wrap items-center gap-2'>
@@ -792,11 +792,11 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
           ref={sidebarRef}
           tabIndex={-1}
           aria-label='bounty details'
-          className='min-w-0 scroll-mt-4 lg:col-start-2 lg:[grid-row:1/3] lg:self-start lg:w-full lg:sticky lg:top-[min(1rem,calc(100dvh-3.5rem-var(--sidebar-height)))] lg:space-y-3 lg:pr-1'
+          className='font-family-geist [&_h2]:[font-family:inherit] min-w-0 scroll-mt-4 lg:col-start-2 lg:[grid-row:1/3] lg:self-start lg:w-full lg:sticky lg:top-[min(1rem,calc(100dvh-3.5rem-var(--sidebar-height)))] lg:space-y-3 lg:pr-1'
         >
           <section className='lg:flex lg:flex-col lg:rounded-xl lg:border lg:border-white/30 bg-whiteblue max-lg:!bg-transparent lg:p-4'>
             <div className='hidden lg:flex flex-wrap lg:order-first items-center justify-between gap-2 mb-2 text-sm'>
-              <h2 className='font-semibold'>bounty reward</h2>
+              <h2 className='font-family-geist font-semibold'>bounty reward</h2>
               {rewardStatus}
             </div>
 
