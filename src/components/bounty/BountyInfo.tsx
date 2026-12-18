@@ -739,10 +739,10 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
                   <CloseIcon size={20} />
                 </button>
               </div>
-              <div className='min-h-0 space-y-3 overflow-y-auto overscroll-y-contain p-3 font-family-geist [&_h2]:[font-family:inherit] [overflow-wrap:anywhere]'>
+              <div className='min-h-0 space-y-3 overflow-y-auto overscroll-y-contain p-3 font-family-geist [overflow-wrap:anywhere]'>
                 <section className='rounded-xl border border-white/30 bg-whiteblue p-4 text-sm'>
                   <div className='flex flex-wrap items-center justify-between gap-2'>
-                    <h3 className='font-family-geist font-semibold'>bounty reward</h3>
+                    <h3 className='font-primary font-semibold'>bounty reward</h3>
                     {rewardStatus ?? <span className='text-xs'>canceled</span>}
                   </div>
                   <div className='my-2 flex flex-wrap items-center gap-2'>
@@ -792,11 +792,11 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
           ref={sidebarRef}
           tabIndex={-1}
           aria-label='bounty details'
-          className='font-family-geist [&_h2]:[font-family:inherit] min-w-0 scroll-mt-4 lg:col-start-2 lg:[grid-row:1/3] lg:self-start lg:w-full lg:sticky lg:top-[min(1rem,calc(100dvh-3.5rem-var(--sidebar-height)))] lg:space-y-3 lg:pr-1'
+          className='font-family-geist min-w-0 scroll-mt-4 lg:col-start-2 lg:[grid-row:1/3] lg:self-start lg:w-full lg:sticky lg:top-[min(1rem,calc(100dvh-3.5rem-var(--sidebar-height)))] lg:space-y-3 lg:pr-1'
         >
           <section className='lg:flex lg:flex-col lg:rounded-xl lg:border lg:border-white/30 bg-whiteblue max-lg:!bg-transparent lg:p-4'>
             <div className='hidden lg:flex flex-wrap lg:order-first items-center justify-between gap-2 mb-2 text-sm'>
-              <h2 className='font-family-geist font-semibold'>bounty reward</h2>
+              <h2 className='font-primary font-semibold'>bounty reward</h2>
               {rewardStatus}
             </div>
 
