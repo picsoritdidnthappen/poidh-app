@@ -1,7 +1,7 @@
 import Dialog from '@mui/material/Dialog';
 import { InfoIcon, CloseIcon } from '@/components/global/Icons';
 import { toast } from 'react-toastify';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { useConnectModal } from '@rainbow-me/rainbowkit';
 import { toastError } from '@/utils/errors';
 import { useChainInfo } from '@/hooks/useChainInfo';
@@ -101,6 +101,8 @@ function CreatorCard({ address }: { address: string }) {
   const stats = trpc.accounts.stats.useQuery(input, options);
   const counts = trpc.accounts.activitiesCount.useQuery(input, options);
   const score = stats.data?.poidhScore;
+  const [showScoreInfo, setShowScoreInfo] = useState(false);
+  const scoreInfoId = useId();
 
   return (
     <section className='overflow-hidden rounded-xl border border-white/30 bg-whiteblue'>
@@ -117,9 +119,32 @@ function CreatorCard({ address }: { address: string }) {
         </div>
         <CreatorBadges stats={stats.data} counts={counts.data} />
         <div className='mt-3 flex w-full min-w-0 flex-col items-center gap-1 rounded-lg bg-white/5 px-3 py-2 text-center'>
-          <div className='shrink-0 text-xs text-gray-300'>poidh score</div>
+          <button
+            type='button'
+            className='-my-1 inline-flex min-h-7 items-center gap-1 rounded-md px-2 text-xs text-gray-300 hover:text-white focus-visible:ring-2 focus-visible:ring-white'
+            aria-label='About poidh score'
+            aria-expanded={showScoreInfo}
+            aria-controls={scoreInfoId}
+            onClick={() => setShowScoreInfo((open) => !open)}
+          >
+            poidh score
+            <span aria-hidden='true'><InfoIcon size={16} /></span>
+          </button>
           <div className="w-full min-w-0 break-all text-3xl font-bold text-poidhRed font-['PixeloidSans'] [text-shadow:-0.5px_-0.5px_0_white,0.5px_-0.5px_0_white,-0.5px_0.5px_0_white,0.5px_0.5px_0_white]">
             {score ?? (stats.isPending ? '…' : '—')}
+          </div>
+          <div
+            id={scoreInfoId}
+            hidden={!showScoreInfo}
+            className='mt-1 w-full space-y-2 border-t border-white/20 pt-2 text-left text-xs leading-5 text-white/90'
+          >
+            <p>poidh score reflects a user’s history on the protocol.</p>
+            {String(score) === '0' && (
+              <p>
+                A score of 0 means this user hasn’t paid out or earned
+                a bounty yet.
+              </p>
+            )}
           </div>
         </div>
       </div>

@@ -13,7 +13,7 @@ type CurrencyStats = {
 
 type Props = {
   stats?: { eth: CurrencyStats; degen: CurrencyStats } | null;
-  counts?: { completedBounties: number; completedCreatedBounties: number; completedBackedBounties: number; activeBounties: number; completedClaims: number } | null;
+  counts?: { raisedWei?: string; completedBounties: number; completedCreatedBounties: number; completedBackedBounties: number; activeBounties: number; completedClaims: number } | null;
   loading: boolean;
   isOwnPage: boolean;
 };
@@ -45,15 +45,18 @@ const glyphs: Record<ProfileAchievement['icon'], string> = {
   sword: 'M12 2h2v4l-6 6-2-2z M3 8l5 5-2 2-2-2-2 2-2-2 2-2-1-1z',
   trophy: 'M4 2h8v2h3v5h-2v2h-4v2h3v2H4v-2h3v-2H3V9H1V4h3z M3 6v2h1V6z M12 6v2h1V6z',
   bolt: 'M8 1h5L9 6h4L5 15l2-6H3z',
+  magnet: 'M2 2h4v3H2z M10 2h4v3h-4z M2 6h4v5h4V6h4v6h-2v2H4v-2H2z',
+  speaker: 'M1 5h5V4h2V3h2V2h2v11h-2v-1H8v-1H6v-1H5v4H3v-4H1z M13 5h1v1h1v3h-1v1h-1z',
+  rain: 'M1 5h2V3h2V2h5v2h3v1h2v4H1z M3 10h2v3H3z M7 11h2v4H7z M11 10h2v3h-2z',
   people: 'M3 2h4v4H3z M9 2h4v4H9z M2 7h6v1h2V7h4v2h1v5H9v-2H7v2H1V9h1z',
 };
 
 // Keep the pixel-art silhouette, but give unlocked medals a metallic finish.
 const medalPalettes: Record<string, { light: string; mid: string; dark: string; face: string; shade: string }> = {
-  '#dca775': { light: '#ffe2ad', mid: '#dc975c', dark: '#9c552c', face: '#784326', shade: '#39241e' },
-  '#c5d6ed': { light: '#f4faff', mid: '#a9c4e1', dark: '#647eaa', face: '#425675', shade: '#202e45' },
-  '#f7cd63': { light: '#fff3b2', mid: '#efbe49', dark: '#b57a1b', face: '#83571c', shade: '#423019' },
-  '#85dce9': { light: '#e5ffff', mid: '#7fe6ef', dark: '#36a9ce', face: '#28677c', shade: '#17394d' },
+  '#dca775': { light: '#fff0c9', mid: '#ffab63', dark: '#b85421', face: '#873d25', shade: '#35182a' },
+  '#c5d6ed': { light: '#ffffff', mid: '#c4dfff', dark: '#6689cd', face: '#435c92', shade: '#172045' },
+  '#f7cd63': { light: '#ffffce', mid: '#ffd445', dark: '#cf7910', face: '#93501a', shade: '#421b21' },
+  '#85dce9': { light: '#f2ffff', mid: '#7efaff', dark: '#199acf', face: '#146e98', shade: '#132654' },
 };
 
 function BadgeArt({ badge }: { badge: ProfileAchievement }) {
@@ -71,8 +74,8 @@ function BadgeArt({ badge }: { badge: ProfileAchievement }) {
     <svg
       aria-hidden='true'
       viewBox='-2 -2 44 48'
-      className={`h-12 w-11 shrink-0 overflow-visible sm:h-14 sm:w-[52px] ${badge.unlocked ? 'transition-transform duration-150 motion-safe:group-hover:-translate-y-0.5' : 'opacity-35'}`}
-      style={badge.unlocked ? { filter: `drop-shadow(0 2px 1px rgba(0,0,0,.35)) drop-shadow(0 0 4px ${badge.color}50)` } : undefined}
+      className={`h-12 w-11 shrink-0 overflow-visible sm:h-14 sm:w-[52px] ${badge.unlocked ? 'motion-safe:transition-transform duration-200 motion-safe:group-hover:-translate-y-1 motion-safe:group-hover:scale-105 motion-safe:group-focus-visible:-translate-y-1' : 'opacity-[.38]'}`}
+      style={badge.unlocked ? { filter: `drop-shadow(0 2px 1px rgba(0,0,0,.45)) drop-shadow(0 0 6px ${palette.mid}75)` } : undefined}
       shapeRendering='crispEdges'
     >
       {badge.unlocked ? (
@@ -80,8 +83,11 @@ function BadgeArt({ badge }: { badge: ProfileAchievement }) {
           <defs>
             <linearGradient id={rimId} x1='0%' y1='0%' x2='100%' y2='100%'>
               <stop offset='0%' stopColor={palette.light} />
-              <stop offset='38%' stopColor={palette.mid} />
-              <stop offset='65%' stopColor={palette.dark} />
+              <stop offset='26%' stopColor={palette.mid} />
+              <stop offset='36%' stopColor={palette.light} />
+              <stop offset='49%' stopColor={palette.mid} />
+              <stop offset='63%' stopColor={palette.dark} />
+              <stop offset='84%' stopColor={palette.light} />
               <stop offset='100%' stopColor={palette.mid} />
             </linearGradient>
             <linearGradient id={faceId} x1='0%' y1='0%' x2='0%' y2='100%'>
@@ -93,7 +99,7 @@ function BadgeArt({ badge }: { badge: ProfileAchievement }) {
               <stop offset='100%' stopColor={palette.mid} />
             </linearGradient>
           </defs>
-          <path d={outer} fill={palette.shade} transform='translate(0 2)' />
+          <path d={outer} fill={palette.shade} stroke={palette.shade} strokeWidth='2' transform='translate(0 1)' />
           <path d={outer} fill={`url(#${rimId})`} stroke={palette.dark} strokeWidth='1' />
           <path d={inner} fill={`url(#${faceId})`} stroke={palette.dark} strokeWidth='1' />
           <path d='M13 3h14v2H13z M8 6h5v2H8z M4 10h2v15H4z' fill={palette.light} opacity='.85' />
@@ -104,7 +110,7 @@ function BadgeArt({ badge }: { badge: ProfileAchievement }) {
             <path d={glyphs[badge.icon]} fill={`url(#${glyphId})`} fillRule='evenodd' />
           </g>
           <path d='M16 35h8v1h-8z' fill={palette.light} opacity='.8' />
-          <path d='M32 3h1v2h2v1h-2v2h-1V6h-2V5h2z' fill={palette.light} />
+          <path d='M2 29h1v2h2v1H3v2H2v-2H0v-1h2z' fill={palette.light} />
         </>
       ) : (
         <>
@@ -123,6 +129,11 @@ function progressLabel(badge: ProfileAchievement) {
   if (badge.metric === 'anyPaid' || badge.metric === 'anyEarned') {
     return badge.unlocked ? 'unlocked' : 'no qualifying payout yet';
   }
+  if (badge.metric === 'raisedWei') {
+    const value = !badge.unlocked && Number(badge.current.toFixed(3)) >= badge.target
+      ? `<${badge.target}` : formatEth(badge.current);
+    return `${value} / ${badge.target} eth raised`;
+  }
   const isEth = badge.metric === 'ethPaid' || badge.metric === 'ethEarned';
   const unit = isEth ? ' eth' : badge.metric === 'completedCreatedBounties' ? ' bounties created' : badge.metric === 'completedBackedBounties' ? ' community bounties backed' : ' winning claims';
   const formatProgress = isEth ? formatEth : format;
@@ -136,6 +147,7 @@ const badgeSeries: readonly (readonly string[])[] = [
   ['funder', 'patron', 'benefactor', 'whale'],
   ['creator', 'bounty-machine'],
   ['backer', 'crowdfunder', 'super-backer'],
+  ['organizer', 'mobilizer', 'rainmaker'],
   ['hunter', 'seasoned-hunter', 'legendary-hunter'],
 ];
 
@@ -191,7 +203,10 @@ function BadgeDetails({ badge, badges, isOwnPage, onClose }: { badge: ProfileAch
           <div className='mt-1.5 flex justify-between gap-2 opacity-75'>
             <span>{progressLabel(progressBadge)}</span><span>{Math.floor(progressBadge.progress * 100)}%</span>
           </div>
-          {isOwnPage && (
+          {isOwnPage && badge.category === 'organizing' && (
+            <p className='mt-3 opacity-80'>Create an open bounty and invite others to fund it. Contributions count once a winner is accepted.</p>
+          )}
+          {isOwnPage && badge.category !== 'organizing' && (
             <div className='mt-3 flex flex-wrap items-center gap-2'>
               <Link href='/explore' className='rounded-full border border-white/30 px-3 py-1.5 hover:bg-white/10'>{badge.category === 'hunting' ? 'find bounties to claim' : 'find bounties to fund'}</Link>
               {badge.category === 'funding' && <span className='opacity-70'>or use the create bounty button</span>}
@@ -249,7 +264,7 @@ export default function ProfileOverview({ stats, counts, loading, isOwnPage }: P
     return <div role='status' className={`rounded-xl bg-white/5 p-5 text-center text-sm ${loading ? 'animate-pulse' : ''}`}>{loading ? 'loading profile stats…' : 'profile stats temporarily unavailable'}</div>;
   }
 
-  const badges = getProfileAchievements({ ethPaid, ethEarned, degenPaid, degenEarned, completedCreatedBounties, completedBackedBounties, completedClaims });
+  const badges = getProfileAchievements({ raisedWei: counts?.raisedWei ?? '0', ethPaid, ethEarned, degenPaid, degenEarned, completedCreatedBounties, completedBackedBounties, completedClaims });
   const unlocked = badges.filter((badge) => badge.unlocked).length;
   const selected = badges.find((badge) => badge.id === selectedId);
   const shelf = earnedShelf(badges);
@@ -283,13 +298,13 @@ export default function ProfileOverview({ stats, counts, loading, isOwnPage }: P
           </button>
         </div>
         {showAll ? (
-          <div className='mt-3 grid gap-3 xl:grid-cols-[2fr_1fr_1fr] lg:gap-5'>
-            {(['funding', 'crowdfunding', 'hunting'] as const).map((category) => {
+          <div className='mt-3 grid gap-3 md:grid-cols-2 lg:gap-5'>
+            {(['funding', 'crowdfunding', 'organizing', 'hunting'] as const).map((category) => {
               const group = badges.filter((badge) => badge.category === category);
               return (
                 <div key={category} className='min-w-0'>
                   <div className='mb-1 flex items-center justify-between gap-2 text-[11px] opacity-75'>
-                    <span>{category === 'funding' ? 'bounty funding' : category === 'crowdfunding' ? 'crowdfunding' : 'bounty hunting'}</span><span>{group.filter((badge) => badge.unlocked).length}/{group.length}</span>
+                    <span>{category === 'funding' ? 'bounty funding' : category === 'crowdfunding' ? 'crowdfunding' : category === 'organizing' ? 'community fundraising' : 'bounty hunting'}</span><span>{group.filter((badge) => badge.unlocked).length}/{group.length}</span>
                   </div>
                   <div className='flex flex-wrap gap-x-1 gap-y-2'>
                     {group.map((badge) => <BadgeButton key={badge.id} badge={badge} selected={selectedId === badge.id} onSelect={() => selectBadge(badge.id)} />)}
@@ -331,6 +346,7 @@ export function CreatorBadges({ stats, counts }: Pick<Props, 'stats' | 'counts'>
       completedCreatedBounties === null || completedBackedBounties === null || completedClaims === null) return null;
 
   const unlocked = earnedShelf(getProfileAchievements({
+    raisedWei: counts.raisedWei ?? '0',
     ethPaid, ethEarned, degenPaid, degenEarned, completedCreatedBounties, completedBackedBounties, completedClaims,
   }));
   const tiers = ['#85dce9', '#f7cd63', '#c5d6ed', '#dca775'];
