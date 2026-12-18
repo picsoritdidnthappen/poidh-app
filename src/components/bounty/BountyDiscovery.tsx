@@ -144,16 +144,14 @@ export default function BountyDiscovery({
       {list.length > 0 &&
         (compact && !showTrending ? (
           <details className={panel}>
-            <summary className='cursor-pointer p-4 font-semibold'>
+            <summary className='h2 cursor-pointer px-4 py-3 font-primary font-semibold'>
               {title}
             </summary>
             {list}
           </details>
         ) : (
           <section className={panel}>
-            <h2
-              className={`px-4 py-3 font-semibold ${showTrending ? 'font-primary' : 'font-family-geist'}`}
-            >
+            <h2 className='px-4 py-3 font-primary font-semibold'>
               {title}
             </h2>
             {list}
