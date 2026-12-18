@@ -151,15 +151,50 @@ export const accountsRouter = {
           prisma.claims.count({
             where: { issuer: addr, ban: { none: {} } },
           }),
-          prisma.bounties.findMany({
-            where: { issuer: addr, ban: { none: {} } },
-            select: {
-              id: true,
-              chainId: true,
-              inProgress: true,
-              isCanceled: true,
-            },
-          }),
+          // Keep the existing creator counts. Aggregate final balances only for
+          // this wallet's settled V3 multiplayer bounties, in the same read.
+          prisma.$queryRaw<Array<{
+            id: number;
+            chainId: number;
+            inProgress: boolean;
+            isCanceled: boolean;
+            raisedWei: string | null;
+          }>>`
+            WITH created AS MATERIALIZED (
+              SELECT b.id, b.chain_id, b.in_progress, b.is_canceled,
+                     b.is_multiplayer, b.amount, b.issuer
+              FROM "Bounties" b
+              WHERE b.issuer = ${addr}
+                AND NOT EXISTS (
+                  SELECT 1 FROM "Ban" x
+                  WHERE x.chain_id = b.chain_id AND x.bounty_id = b.id
+                )
+            ), funding AS (
+              SELECT b.id, b.chain_id,
+                SUM(CASE WHEN p.amount ~ '^[0-9]{1,78}$' THEN p.amount::numeric END)
+                  FILTER (WHERE lower(p.user_address) <> b.issuer)::text AS raised
+              FROM created b
+              JOIN "ParticipationsBounties" p ON p.chain_id = b.chain_id AND p.bounty_id = b.id
+              WHERE b.is_multiplayer AND NOT b.in_progress AND NOT b.is_canceled
+                AND (b.chain_id = 1 OR (b.chain_id = 42161 AND b.id >= 180)
+                     OR (b.chain_id = 8453 AND b.id >= 986))
+                AND EXISTS (
+                  SELECT 1 FROM "Claims" c
+                  WHERE c.chain_id = b.chain_id AND c.bounty_id = b.id AND c.is_accepted
+                )
+              GROUP BY b.id, b.chain_id, b.issuer, b.amount
+              HAVING bool_or(lower(p.user_address) = b.issuer)
+                 AND count(*) = count(DISTINCT lower(p.user_address))
+                 AND bool_and(p.user_address ~* '^0x[0-9a-f]{40}$'
+                              AND lower(p.user_address) <> '0x0000000000000000000000000000000000000000')
+                 AND SUM(CASE WHEN p.amount ~ '^[0-9]{1,78}$' THEN p.amount::numeric ELSE NULL END)
+                     = CASE WHEN b.amount ~ '^[0-9]{1,78}$' THEN b.amount::numeric END
+                 AND bool_and(p.amount ~ '^[0-9]{1,78}$')
+            )
+            SELECT b.id, b.chain_id AS "chainId", b.in_progress AS "inProgress",
+                   b.is_canceled AS "isCanceled", f.raised AS "raisedWei"
+            FROM created b LEFT JOIN funding f ON f.chain_id = b.chain_id AND f.id = b.id
+          `,
           prisma.participationsBounties.findMany({
             where: { userAddress: addr, bounty: { ban: { none: {} } } },
             select: {
@@ -188,6 +223,7 @@ export const accountsRouter = {
       const completedCreatedIds = new Set<string>();
       const completedBackedIds = new Set<string>();
 
+      let raisedWei = 0n;
       createdBounties.forEach((bounty) => {
         const key = `${bounty.id}-${bounty.chainId}`;
         uniqueBountyIds.add(key);
@@ -197,6 +233,7 @@ export const accountsRouter = {
         } else {
           completedIds.add(key);
           completedCreatedIds.add(key);
+          if (bounty.raisedWei) raisedWei += BigInt(bounty.raisedWei);
         }
       });
 
@@ -226,6 +263,7 @@ export const accountsRouter = {
         completedClaims,
         completedCreatedBounties: completedCreatedIds.size,
         completedBackedBounties: completedBackedIds.size,
+        raisedWei: raisedWei.toString(),
       };
     }),
 
@@ -233,98 +271,245 @@ export const accountsRouter = {
     .input(
       z.object({
         address: addressSchema,
-        limit: z.number().int().min(1).max(100).default(9),
+
+        limit: z.number().min(1).max(100).default(9),
+
         cursor: z
           .object({
             createdAt: z.coerce.number(),
+
             inProgress: z.boolean(),
+
             isCanceled: z.boolean(),
-            // Older clients only supplied status and creation time.
-            chainId: z.number().int().optional(),
-            id: z.number().int().optional(),
           })
           .nullish(),
       })
     )
     .query(async ({ input }) => {
-      const address = input.address.toLowerCase();
-      const { cursor, limit } = input;
+      const [createdBounties, contributed] = await Promise.all([
+        prisma.bounties
+          .findMany({
+            where: {
+              issuer: input.address.toLowerCase(),
 
-      // Follow the same status and time order as the profile. A chain and
-      // bounty ID break ties when several bounties share a block timestamp.
-      const after = cursor
-        ? {
-            OR: [
-              ...(!cursor.isCanceled ? [{ isCanceled: true }] : []),
-              ...(cursor.inProgress
-                ? [{ isCanceled: cursor.isCanceled, inProgress: false }]
-                : []),
+              ban: {
+                none: {},
+              },
+            },
+
+            include: {
+              claims: {
+                take: 1,
+
+                where: {
+                  ban: {
+                    none: {},
+                  },
+                },
+              },
+
+              participations: {
+                select: {
+                  userAddress: true,
+                },
+                take: 2,
+              },
+
+              extra: {
+                select: {
+                  amountSort: true,
+                },
+              },
+            },
+
+            orderBy: [
               {
-                isCanceled: cursor.isCanceled,
-                inProgress: cursor.inProgress,
-                OR: [
-                  { createdAt: { lt: cursor.createdAt } },
-                  ...(cursor.chainId != null && cursor.id != null
-                    ? [
-                        { createdAt: cursor.createdAt, chainId: { lt: cursor.chainId } },
-                        { createdAt: cursor.createdAt, chainId: cursor.chainId, id: { lt: cursor.id } },
-                      ]
-                    : []),
-                ],
+                isCanceled: 'asc',
+              },
+              {
+                inProgress: 'desc',
+              },
+              {
+                createdAt: 'desc',
               },
             ],
-          }
-        : {};
+          })
+          .then((rows) =>
+            rows.map(({ claims, participations, extra, ...bounty }) => ({
+              ...bounty,
 
-      // Starting from bounties keeps one row per (id, chainId), even if the
-      // creator also contributed. Fetch one extra row to detect another page.
-      const rows = await prisma.bounties.findMany({
-        where: {
-          ban: { none: {} },
-          OR: [
-            { issuer: address },
-            { participations: { some: { userAddress: address } } },
-          ],
-          AND: [after],
-        },
-        orderBy: [
-          { isCanceled: 'asc' },
-          { inProgress: 'desc' },
-          { createdAt: 'desc' },
-          { chainId: 'desc' },
-          { id: 'desc' },
-        ],
-        take: limit + 1,
-        include: {
-          claims: {
-            where: { ban: { none: {} } },
-            select: { id: true },
-            take: 1,
-          },
-          participations: { select: { userAddress: true }, take: 2 },
-          extra: { select: { amountSort: true } },
-        },
+              hasClaims: claims.length > 0,
+
+              createdAt: bounty.createdAt.toNumber(),
+
+              hasParticipants: participations.length > 1,
+
+              amountSort: extra.amountSort,
+            }))
+          ),
+
+        prisma.participationsBounties
+          .findMany({
+            where: {
+              userAddress: input.address.toLowerCase(),
+
+              bounty: {
+                ban: {
+                  none: {},
+                },
+              },
+            },
+
+            orderBy: [
+              {
+                bounty: {
+                  isCanceled: 'asc',
+                },
+              },
+              {
+                bounty: {
+                  inProgress: 'desc',
+                },
+              },
+              {
+                bounty: {
+                  createdAt: 'desc',
+                },
+              },
+            ],
+
+            include: {
+              bounty: {
+                include: {
+                  claims: {
+                    take: 1,
+
+                    where: {
+                      ban: {
+                        none: {},
+                      },
+                    },
+                  },
+
+                  participations: {
+                    select: {
+                      userAddress: true,
+                    },
+                    take: 2,
+                  },
+
+                  extra: {
+                    select: {
+                      amountSort: true,
+                    },
+                  },
+                },
+              },
+            },
+          })
+          .then((rows) =>
+            rows
+              .map((participation) => participation.bounty)
+              .filter(
+                (bounty): bounty is NonNullable<typeof bounty> => !!bounty
+              )
+              .map(({ claims, participations, extra, ...bounty }) => ({
+                ...bounty,
+
+                hasClaims: claims.length > 0,
+
+                createdAt: bounty.createdAt.toNumber(),
+
+                hasParticipants: participations.length > 1,
+
+                amountSort: extra.amountSort,
+              }))
+          ),
+      ]);
+
+      const mergedMap = new Map<string, (typeof createdBounties)[number]>();
+
+      [...createdBounties, ...contributed].forEach((bounty) => {
+        if (bounty) {
+          mergedMap.set(`${bounty.id}-${bounty.chainId}`, bounty);
+        }
       });
 
-      const items = rows.slice(0, limit).map(({ claims, participations, extra, ...bounty }) => ({
-        ...bounty,
-        hasClaims: claims.length > 0,
-        createdAt: bounty.createdAt.toNumber(),
-        hasParticipants: participations.length > 1,
-        amountSort: extra.amountSort,
-      }));
-      const last = items[items.length - 1];
-      const nextCursor = rows.length > limit && last
-        ? {
-            createdAt: last.createdAt,
-            inProgress: last.inProgress,
-            isCanceled: last.isCanceled,
-            chainId: last.chainId,
-            id: last.id,
-          }
-        : undefined;
+      const compare = (
+        a: (typeof createdBounties)[number],
+        b: (typeof createdBounties)[number]
+      ) => {
+        const aCanceled = a.isCanceled ? 1 : 0;
 
-      return { items, nextCursor };
+        const bCanceled = b.isCanceled ? 1 : 0;
+
+        if (aCanceled !== bCanceled) {
+          return aCanceled - bCanceled;
+        }
+
+        const aInProgress = a.inProgress ? 1 : 0;
+
+        const bInProgress = b.inProgress ? 1 : 0;
+
+        if (aInProgress !== bInProgress) {
+          return bInProgress - aInProgress;
+        }
+
+        return b.createdAt - a.createdAt;
+      };
+
+      let merged = Array.from(mergedMap.values()).sort(compare);
+
+      if (input.cursor) {
+        const cursor = input.cursor;
+
+        merged = merged.filter((item) => {
+          const itemCanceled = item.isCanceled ? 1 : 0;
+
+          const cursorCanceled = cursor.isCanceled ? 1 : 0;
+
+          if (itemCanceled !== cursorCanceled) {
+            return itemCanceled > cursorCanceled;
+          }
+
+          const itemProgress = item.inProgress ? 1 : 0;
+
+          const cursorProgress = cursor.inProgress ? 1 : 0;
+
+          if (itemProgress !== cursorProgress) {
+            return itemProgress < cursorProgress;
+          }
+
+          return item.createdAt < cursor.createdAt;
+        });
+      }
+
+      const page = merged.slice(0, input.limit);
+
+      let nextCursor:
+        | {
+            createdAt: number;
+            inProgress: boolean;
+            isCanceled: boolean;
+          }
+        | undefined = undefined;
+
+      if (merged.length > input.limit) {
+        const last = page[page.length - 1];
+
+        nextCursor = {
+          createdAt: last.createdAt,
+
+          inProgress: !!last.inProgress,
+
+          isCanceled: !!last.isCanceled,
+        };
+      }
+
+      return {
+        items: page,
+        nextCursor,
+      };
     }),
 
   stats: baseProcedure
