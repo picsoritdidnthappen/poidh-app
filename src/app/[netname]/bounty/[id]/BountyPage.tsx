@@ -175,13 +175,19 @@ export default function BountyPage({
               chainId={chain.id as ChainId}
               bountyId={Number(bountyId)}
             />
+
+            {!isShareModalOpen && !isHowItWorksModalOpen && (
+              // Match ClaimList's tracks. The fixed desktop nav uses its static
+              // horizontal position, so center its origin in the second track.
+              <div className='lg:grid lg:h-0 lg:grid-cols-2 lg:gap-x-5 xl:gap-x-6'>
+                <div className='max-lg:[&>div.fixed]:left-0 lg:col-start-2 lg:mx-auto lg:w-0 lg:[&>div.fixed]:w-0'>
+                  <Navbar type='claim' bountyId={params.id} />
+                </div>
+              </div>
+            )}
           </div>
         </div>
       </div>
-
-      {!isShareModalOpen && !isHowItWorksModalOpen && (
-        <Navbar type='claim' bountyId={params.id} />
-      )}
 
       <div className='h-80' />
     </>
