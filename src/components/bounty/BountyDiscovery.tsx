@@ -151,7 +151,11 @@ export default function BountyDiscovery({
           </details>
         ) : (
           <section className={panel}>
-            <h2 className='px-4 py-3 font-semibold'>{title}</h2>
+            <h2
+              className={`px-4 py-3 font-semibold ${showTrending ? 'font-primary' : 'font-family-geist'}`}
+            >
+              {title}
+            </h2>
             {list}
           </section>
         ))}
