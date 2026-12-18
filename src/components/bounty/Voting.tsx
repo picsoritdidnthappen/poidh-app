@@ -353,15 +353,15 @@ export default function Voting({
 
   if (isInitialLoading) {
     return (
-      <div className='w-full mt-5 animate-pulse'>
-        <div className='bg-gradient-to-br from-white/5 via-white/10 to-white/5 rounded-2xl border border-white/20 p-6 backdrop-blur-md'>
-          <div className='space-y-2'>
+      <div className='w-full mt-5 lg:mt-0 lg:flex lg:flex-col animate-pulse'>
+        <div className='bg-gradient-to-br from-white/5 via-white/10 to-white/5 rounded-2xl border border-white/20 p-6 lg:p-4 xl:p-6 lg:flex lg:flex-1 lg:flex-col backdrop-blur-md'>
+          <div className='space-y-2 lg:flex lg:flex-1 lg:flex-col'>
             <div className='flex justify-center items-center h-7'>
               <div className='h-5 w-40 rounded bg-white/10' />
             </div>
 
-            <div className='flex justify-center'>
-              <div className='w-full aspect-square p-[10%]'>
+            <div className='flex justify-center items-center lg:relative lg:flex-1 lg:min-h-40'>
+              <div className='w-full aspect-square p-[10%] lg:absolute lg:w-auto lg:h-full lg:max-w-full'>
                 <div className='w-full h-full rounded-full bg-white/10' />
               </div>
             </div>
@@ -385,16 +385,16 @@ export default function Voting({
 
   if (!voting.data || !bounty.data) {
     return (
-      <div className='flex items-center justify-center h-40 bg-gradient-to-br from-white/5 via-white/10 to-white/5 rounded-2xl border border-white/20 backdrop-blur-md'>
+      <div className='flex items-center justify-center h-40 w-full lg:h-auto bg-gradient-to-br from-white/5 via-white/10 to-white/5 rounded-2xl border border-white/20 backdrop-blur-md'>
         <p className='text-sm text-white/50'>Voting data unavailable.</p>
       </div>
     );
   }
 
   return (
-    <div className='w-full mt-5'>
-      <div className='bg-gradient-to-br from-white/5 via-white/10 to-white/5 rounded-2xl border border-white/20 p-6 backdrop-blur-md shadow-2xl'>
-        <div className='space-y-2'>
+    <div className='w-full mt-5 lg:mt-0 lg:flex lg:flex-col'>
+      <div className='bg-gradient-to-br from-white/5 via-white/10 to-white/5 rounded-2xl border border-white/20 p-6 lg:p-4 xl:p-6 lg:flex lg:flex-1 lg:flex-col backdrop-blur-md shadow-2xl'>
+        <div className='space-y-2 lg:flex lg:flex-1 lg:flex-col'>
           <div className='text-center'>
             <h3 className='text-lg font-family-pixeloid bg-gradient-to-r text-poidhRed bg-clip-text [text-shadow:-0.5px_-0.5px_0_white,0.5px_-0.5px_0_white,-0.5px_0.5px_0_white,0.5px_0.5px_0_white]'>
               {isAcceptedBounty
@@ -405,7 +405,8 @@ export default function Voting({
             </h3>
           </div>
 
-          <div className='flex justify-center'>
+          {/* The chart takes the space left after the current voting controls. */}
+          <div className='flex justify-center lg:relative lg:flex-1 lg:min-h-40 lg:[&>svg]:absolute lg:[&>svg]:inset-0 lg:[&>svg]:h-full lg:[&>svg]:w-full'>
             <PieChart
               data={[
                 {
@@ -473,7 +474,7 @@ export default function Voting({
           </div>
 
           <div className='space-y-2 bg-white/5 rounded-lg p-3 border border-white/10'>
-            <div className='flex items-center justify-between'>
+            <div className='flex items-center justify-between gap-2 [overflow-wrap:anywhere]'>
               <span className='text-sm text-white/70'>Yes votes</span>
 
               <span className='font-semibold'>
@@ -481,7 +482,7 @@ export default function Voting({
               </span>
             </div>
 
-            <div className='flex items-center justify-between'>
+            <div className='flex items-center justify-between gap-2 [overflow-wrap:anywhere]'>
               <span className='text-sm text-white/70'>No votes</span>
 
               <span className='font-semibold'>
