@@ -1,3 +1,5 @@
+import Dialog from '@mui/material/Dialog';
+import { InfoIcon, CloseIcon } from '@/components/global/Icons';
 import { toast } from 'react-toastify';
 import { useEffect, useRef, useState } from 'react';
 import { useConnectModal } from '@rainbow-me/rainbowkit';
@@ -114,9 +116,9 @@ function CreatorCard({ address }: { address: string }) {
           </div>
         </div>
         <CreatorBadges stats={stats.data} counts={counts.data} />
-        <div className='mt-3 flex w-full min-w-0 items-center justify-between gap-3 rounded-lg bg-white/5 px-3 py-2'>
+        <div className='mt-3 flex w-full min-w-0 flex-col items-center gap-1 rounded-lg bg-white/5 px-3 py-2 text-center'>
           <div className='shrink-0 text-xs text-gray-300'>poidh score</div>
-          <div className="min-w-0 text-right break-all text-3xl font-bold text-poidhRed font-['PixeloidSans'] [text-shadow:-0.5px_-0.5px_0_white,0.5px_-0.5px_0_white,-0.5px_0.5px_0_white,0.5px_0.5px_0_white]">
+          <div className="w-full min-w-0 break-all text-3xl font-bold text-poidhRed font-['PixeloidSans'] [text-shadow:-0.5px_-0.5px_0_white,0.5px_-0.5px_0_white,-0.5px_0.5px_0_white,0.5px_0.5px_0_white]">
             {score ?? (stats.isPending ? '…' : '—')}
           </div>
         </div>
@@ -144,6 +146,12 @@ export default function BountyInfo({
 }) {
   const desktop = useMediaQuery('(min-width: 1024px)');
   const chain = useChainInfo();
+  const [infoOpen, setInfoOpen] = useState(false);
+  const jumpToDetails = useRef(false);
+  useEffect(() => {
+    setInfoOpen(false);
+    jumpToDetails.current = false;
+  }, [desktop, chain.id, bountyId]);
   const account = useAccount();
   const { connectModalOpen, openConnectModal } = useConnectModal();
   const [pendingRelaunch, setPendingRelaunch] = useState<RelaunchTarget | null>(
@@ -643,6 +651,21 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
     year: 'numeric',
     timeZone: 'UTC',
   });
+  const rewardStatus = bounty.data.isCanceled ? null : !bounty.data.inProgress ? (
+    <CompletedStatus />
+  ) : (
+    <span className='inline-flex items-center gap-1.5 text-xs'>
+      <span
+        aria-hidden='true'
+        className={cn(
+          'h-2 w-2 rounded-full',
+          bounty.data.isVoting ? 'bg-amber-300' : 'bg-emerald-300'
+        )}
+      />
+      {bounty.data.isVoting ? 'voting' : 'accepting claims'}
+    </span>
+  );
+
   const relaunchDraft =
     account.isConnected &&
     relaunch.variables?.id === bountyId &&
@@ -662,35 +685,119 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
       )}
       <div className='pt-6 lg:contents'>
         <article className='min-w-0 lg:col-start-1 lg:row-start-1'>
-          <h1 className='max-w-[30ch] lg:max-w-none text-2xl lg:text-4xl normal-case break-words'>
-            {bounty.data.title}
-          </h1>
+          <div className='flex min-w-0 items-start gap-1 lg:block'>
+            <h1 className='min-w-0 max-w-[30ch] lg:max-w-none text-2xl lg:text-4xl normal-case break-words'>
+              {bounty.data.title}
+            </h1>
+            <button
+              type='button'
+              aria-label='Bounty information'
+              aria-haspopup='dialog'
+              aria-expanded={infoOpen}
+              onClick={() => setInfoOpen(true)}
+              className='-mt-1.5 flex h-11 w-11 shrink-0 items-center justify-center rounded-full text-white/80 hover:bg-white/10 hover:text-white focus-visible:ring-2 focus-visible:ring-white lg:hidden'
+            >
+              <InfoIcon size={23} />
+            </button>
+          </div>
+          {!desktop && (
+            <Dialog
+              open={infoOpen}
+              onClose={() => setInfoOpen(false)}
+              aria-labelledby='bounty-info-heading'
+              maxWidth='xs'
+              fullWidth
+              TransitionProps={{
+                onExited: () => {
+                  if (!jumpToDetails.current) return;
+                  jumpToDetails.current = false;
+                  sidebarRef.current?.focus({ preventScroll: true });
+                  sidebarRef.current?.scrollIntoView({ block: 'start' });
+                },
+              }}
+              PaperProps={{
+                sx: {
+                  backgroundColor: '#173653',
+                  color: 'white',
+                  border: '1px solid rgba(255,255,255,0.3)',
+                  borderRadius: '16px',
+                  margin: '12px',
+                  width: 'calc(100% - 24px)',
+                  maxHeight: 'calc(100dvh - 48px)',
+                  overflow: 'hidden',
+                },
+              }}
+            >
+              <div className='flex shrink-0 items-center justify-between border-b border-white/20 pl-4 pr-2 py-1'>
+                <h2 id='bounty-info-heading' className='text-base font-semibold'>bounty info</h2>
+                <button
+                  type='button'
+                  aria-label='Close bounty information'
+                  className='flex h-11 w-11 items-center justify-center rounded-full hover:bg-white/10'
+                  onClick={() => setInfoOpen(false)}
+                >
+                  <CloseIcon size={20} />
+                </button>
+              </div>
+              <div className='min-h-0 space-y-3 overflow-y-auto overscroll-y-contain p-3 font-mono [overflow-wrap:anywhere]'>
+                <section className='rounded-xl border border-white/30 bg-whiteblue p-4 text-sm'>
+                  <div className='flex flex-wrap items-center justify-between gap-2'>
+                    <h3 className='font-semibold'>bounty reward</h3>
+                    {rewardStatus ?? <span className='text-xs'>canceled</span>}
+                  </div>
+                  <div className='my-2 flex flex-wrap items-center gap-2'>
+                    <span className='text-xl font-bold'>{cryptoAmount}</span>
+                    <DynamicChainIcon chain={chain.slug} size={20} />
+                    {usdAmount && <span className='opacity-75'>{usdAmount}</span>}
+                  </div>
+                  <div className='normal-case'>created: {createdDate}</div>
+                  <div>network: {chain.name}</div>
+                  <div className='mt-2 flex flex-wrap gap-x-3 text-xs opacity-80'>
+                    {bounty.data.isMultiplayer && participants.data && (
+                      <span>{participants.data.length} {participants.data.length === 1 ? 'contributor' : 'contributors'}</span>
+                    )}
+                    {transactions.data && (
+                      <span>{transactions.data.length} {transactions.data.length === 1 ? 'transaction' : 'transactions'}</span>
+                    )}
+                  </div>
+                  <button
+                    type='button'
+                    className='mt-3 w-full rounded-lg border border-white/30 py-2.5 hover:bg-white/10'
+                    onClick={() => {
+                      jumpToDetails.current = true;
+                      setInfoOpen(false);
+                    }}
+                  >
+                    bounty details &amp; actions ↓
+                  </button>
+                </section>
+                <CreatorCard key={bounty.data.issuer} address={bounty.data.issuer} />
+                {album && !bounty.data.ban.length && (
+                  <BountyDiscovery
+                    album={album}
+                    chainId={chain.id}
+                    id={bountyId}
+                    compact={false}
+                    allowTrending={false}
+                  />
+                )}
+              </div>
+            </Dialog>
+          )}
           <div className='mt-5 normal-case break-words lg:leading-relaxed lg:max-w-[88ch] lg:[&_table]:text-sm'>
             <MarkdownContent>{displayDescription}</MarkdownContent>
           </div>
         </article>
         <aside
           ref={sidebarRef}
+          tabIndex={-1}
           aria-label='bounty details'
-          className='min-w-0 lg:col-start-2 lg:[grid-row:1/3] lg:self-start lg:w-full lg:sticky lg:top-[min(1rem,calc(100dvh-3.5rem-var(--sidebar-height)))] lg:space-y-3 lg:pr-1'
+          className='min-w-0 scroll-mt-4 lg:col-start-2 lg:[grid-row:1/3] lg:self-start lg:w-full lg:sticky lg:top-[min(1rem,calc(100dvh-3.5rem-var(--sidebar-height)))] lg:space-y-3 lg:pr-1'
         >
           <section className='lg:flex lg:flex-col lg:rounded-xl lg:border lg:border-white/30 bg-whiteblue max-lg:!bg-transparent lg:p-4'>
             <div className='hidden lg:flex flex-wrap lg:order-first items-center justify-between gap-2 mb-2 text-sm'>
               <h2 className='font-semibold'>bounty reward</h2>
-              {!bounty.data.inProgress && !bounty.data.isCanceled && (
-                <CompletedStatus />
-              )}
-              {bounty.data.inProgress && !bounty.data.isCanceled && (
-                <span className='inline-flex items-center gap-1.5 text-xs'>
-                  <span
-                    className={cn(
-                      'h-2 w-2 rounded-full',
-                      bounty.data.isVoting ? 'bg-amber-300' : 'bg-emerald-300'
-                    )}
-                  />
-                  {bounty.data.isVoting ? 'voting' : 'accepting claims'}
-                </span>
-              )}
+              {rewardStatus}
             </div>
 
             {!desktop && (
@@ -888,8 +995,9 @@ First legit video, posted on the Farcaster /politics channel, wins 🏆`
             </div>
           </section>
           {desktop && <CreatorCard key={bounty.data.issuer} address={bounty.data.issuer} />}
-          {!bounty.data.ban.length && (
+          {desktop && !bounty.data.ban.length && (
             <BountyDiscovery
+              allowTrending
               album={album}
               chainId={chain.id}
               id={bountyId}
