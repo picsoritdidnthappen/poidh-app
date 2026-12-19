@@ -28,7 +28,7 @@ export default function ProfileIdentityCard({
 
   return (
     <section className='overflow-hidden rounded-xl border border-white/30 bg-whiteblue'>
-      <div className='grid grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_1fr] px-3 py-3 lg:block lg:px-4 lg:py-4'>
+      <div className='grid grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_1fr] max-lg:has-[ul]:grid-cols-[minmax(0,55fr)_minmax(0,45fr)] max-lg:has-[ul]:gap-x-3 px-3 py-3 lg:block lg:px-4 lg:py-4'>
         <div className='col-start-1 row-start-1 min-w-0 self-start'>
           <h2 className='font-family-geist mb-2 text-sm font-semibold'>{label}</h2>
           <div className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 lg:flex-nowrap'>
@@ -47,8 +47,8 @@ export default function ProfileIdentityCard({
           </div>
         </div>
         {/* Keep the existing badge ranking and artwork. On mobile the third
-            badge is hidden and the first two occupy their own narrow column. */}
-        <div className='col-start-2 row-start-1 row-span-2 self-start empty:hidden max-lg:w-[76px] max-lg:pl-3 max-lg:[&>ul]:mt-0 max-lg:[&>ul]:flex-col max-lg:[&>ul]:items-center max-lg:[&>ul]:gap-2 max-lg:[&>ul>li]:w-full max-lg:[&>ul>li]:max-w-none max-lg:[&>ul>li]:flex-none max-lg:[&>ul>li]:gap-0.5 max-lg:[&>ul>li]:text-[10px] max-lg:[&>ul>li]:break-words max-lg:[&>ul>li>span]:max-w-full max-lg:[&>ul>li:nth-child(n+3)]:hidden max-lg:[&>ul>li>svg]:h-8 max-lg:[&>ul>li>svg]:w-7'>
+            badge is hidden and the first two fill the right-hand column. */}
+        <div className='col-start-2 row-start-1 row-span-2 min-w-0 self-start empty:hidden max-lg:[&>ul]:mt-0 max-lg:[&>ul]:flex-col max-lg:[&>ul]:items-center max-lg:[&>ul]:gap-2.5 max-lg:[&>ul>li]:w-full max-lg:[&>ul>li]:max-w-none max-lg:[&>ul>li]:flex-none max-lg:[&>ul>li]:gap-0.5 max-lg:[&>ul>li]:text-[11px] max-lg:[&>ul>li]:break-words max-lg:[&>ul>li>span]:max-w-full max-lg:[&>ul>li:nth-child(n+3)]:hidden max-lg:[&>ul>li>svg]:h-11 max-lg:[&>ul>li>svg]:w-10'>
           <CreatorBadges stats={stats.data} counts={counts.data} />
         </div>
         <div className='col-start-1 row-start-2 mt-2 flex w-full min-w-0 self-start flex-col items-center gap-0.5 rounded-lg bg-white/5 px-2 py-1.5 text-center lg:mt-3 lg:gap-1 lg:px-3 lg:py-2'>
