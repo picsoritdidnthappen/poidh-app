@@ -51,6 +51,8 @@ export default function Header() {
         onClose={(cur) => setIsOpen(!cur)}
         PaperProps={{
           className: 'w-60 bg-poidhRed',
+          // Keep MUI's default paper color from winning when its styles load last.
+          style: { backgroundColor: 'rgb(var(--poidh-red, 241 94 95))' },
         }}
       >
         <SlideOverMenu
