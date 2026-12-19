@@ -215,7 +215,8 @@ export default function BountyInfo({
     }
   );
 
-  const price = priceQuery.data ?? 0;
+  const quote = priceQuery.data;
+  const price = typeof quote === 'number' && Number.isFinite(quote) && quote > 0 ? quote : 0;
 
   const bounty = trpc.bounties.fetch.useQuery(
     {
@@ -497,7 +498,9 @@ export default function BountyInfo({
     : whole;
 
   const amountStr = formatAmount({
-    amount: displayAmount,
+    // Round ETH only for display, after calculating USD from the full reward.
+    amount: chain.currency === 'eth' ? rawAmount : displayAmount,
+    precision: chain.currency === 'eth' ? 5 : undefined,
     currency: chain.currency,
     price: price.toString(),
   });
@@ -509,7 +512,7 @@ export default function BountyInfo({
   ).toUpperCase();
 
   const usdAmount =
-    splitIdx > -1
+    splitIdx > -1 && price > 0
       ? `($${amountStr.slice(splitIdx + 2, -1).toUpperCase()})`
       : null;
 
