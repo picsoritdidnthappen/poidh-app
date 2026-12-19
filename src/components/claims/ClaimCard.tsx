@@ -20,7 +20,7 @@ import {
   ZoomInIcon,
   ZoomOutIcon,
 } from '../global/Icons';
-import DisplayAddress from '@/components/global/DisplayAddress';
+import ProfileIdentityCard from '@/components/account/ProfileIdentityCard';
 import { getDisplayUsername, shareToFarcaster } from '@/utils/share';
 import MarkdownContent from '@/components/global/MarkdownContent';
 import ClaimVoteButtons from '@/components/claims/ClaimVoteButtons';
@@ -30,7 +30,6 @@ export type ClaimCardProps = {
   claim: Omit<Claim, 'issuer'> & {
     issuer: {
       address: string;
-      scorePoidh: number;
     };
     bounty?: Bounty;
   };
@@ -536,12 +535,13 @@ export default function ClaimCard({ claim, open, onClose, winnerAction }: ClaimC
               </div>
 
               <div className='min-w-0 lg:min-h-0 flex flex-col gap-3 lg:gap-4'>
-              <DialogTitle className='text-lg sm:text-xl font-bold text-center lg:text-left lg:pr-10 border-b-2 border-white/20 pb-2 text-white break-words overflow-hidden'>
+              <DialogTitle className='text-lg sm:text-xl font-bold text-center lg:text-left lg:pr-10 lg:shrink-0 lg:max-h-[25%] lg:overflow-y-auto border-b-2 border-white/20 pb-2 text-white break-words overflow-x-hidden overflow-y-hidden'>
                 <div className='px-2 lg:px-0 whitespace-normal break-words'>{claim.title}</div>
               </DialogTitle>
 
+              <div className='flex min-w-0 flex-col gap-3 lg:gap-4 lg:flex-1 lg:min-h-0 lg:overflow-y-auto lg:overflow-x-hidden'>
               <div
-                className='h-[150px] sm:h-[200px] lg:h-auto lg:flex-1 lg:min-h-0 overflow-y-auto overflow-x-hidden'
+                className='h-[150px] sm:h-[200px] lg:h-auto lg:flex-1 lg:min-h-[100px] overflow-y-auto overflow-x-hidden'
                 style={{
                   scrollbarWidth: 'thin',
                   scrollbarColor: '#38598b transparent',
@@ -554,28 +554,18 @@ export default function ClaimCard({ claim, open, onClose, winnerAction }: ClaimC
                 </div>
               </div>
 
-              <div className='bg-blur rounded-lg p-2 sm:p-3 space-y-2'>
-                <div className='flex justify-between items-center text-xs sm:text-sm'>
-                  <span className='text-white'>issuer</span>
-
-                  <DisplayAddress
+              {open && (
+                <div className='min-w-0 shrink-0'>
+                  <ProfileIdentityCard
+                    key={claim.issuer.address}
                     address={claim.issuer.address}
-                    pfpSize={18}
-                    showPfpIfExists
-                    showFallbackPfp
-                    showLoadingSkeleton
+                    label='submitted by'
+                    onProfileClick={onClose}
                   />
                 </div>
-
-                <div className='bg-blur-white rounded p-1.5 sm:p-2 text-center text-[10px] sm:text-xs'>
-                  <div className='text-white/80'>user score</div>
-
-                  <div className='text-3xl sm:text-3xl flex items-center justify-center font-family-pixeloid bg-gradient-to-r text-poidhRed bg-clip-text [text-shadow:-0.5px_-0.5px_0_white,0.5px_-0.5px_0_white,-0.5px_0.5px_0_white,0.5px_0.5px_0_white]'>
-                    {formatNumber(claim.issuer.scorePoidh)}
-                  </div>
-                </div>
+              )}
               </div>
-              <div className='mt-3 flex flex-col gap-2'>
+              <div className='mt-3 flex shrink-0 flex-col gap-2'>
                 {winnerAction && (
                   <button
                     type='button'
@@ -788,14 +778,4 @@ export default function ClaimCard({ claim, open, onClose, winnerAction }: ClaimC
       </Dialog>
     </>
   );
-}
-
-function formatNumber(num: number) {
-  const [a, b] = num.toString().split('.');
-
-  if (!b || !b.slice(0, 4).replaceAll('0', '')) {
-    return a;
-  }
-
-  return a + '.' + b.slice(0, 4);
 }
