@@ -82,10 +82,6 @@ export default function ClaimItem({
   const setLoading = useSetAtom(setLoadingAtom);
   const setPollingChainId = useSetAtom(pollingChainIdAtom);
 
-  const accountStats = trpc.accounts.stats.useQuery({
-    address: claim.issuer,
-  });
-
   const bounty = trpc.bounties.fetch.useQuery({
     id: claim.bountyId,
     chainId: claim.chainId,
@@ -351,7 +347,6 @@ export default function ClaimItem({
           ...claim,
           issuer: {
             address: claim.issuer.toLowerCase(),
-            scorePoidh: Number(accountStats.data?.poidhScore) ?? 0,
           },
           bounty: bounty.data
             ? {
