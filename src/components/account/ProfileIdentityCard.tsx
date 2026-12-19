@@ -28,31 +28,42 @@ export default function ProfileIdentityCard({
 
   return (
     <section className='overflow-hidden rounded-xl border border-white/30 bg-whiteblue'>
-      <div className='px-4 py-4'>
-        <h2 className='font-family-geist mb-2 text-sm font-semibold'>{label}</h2>
-        <div className='flex min-w-0 items-center gap-2'>
-          <div className='flex min-w-0 items-center gap-2 normal-case [overflow-wrap:anywhere]'>
-            <DisplayAddress address={address} pfpSize={30} showPfpIfExists showFallbackPfp showLoadingSkeleton />
-          </div>
-          <div className='flex shrink-0 items-center gap-2'>
-            <CopyAddressButton address={address} />
-            <SocialMediaLinks address={address} />
+      <div className='grid grid-cols-[minmax(0,1fr)_auto] grid-rows-[auto_1fr] px-3 py-3 lg:block lg:px-4 lg:py-4'>
+        <div className='col-start-1 row-start-1 min-w-0 self-start'>
+          <h2 className='font-family-geist mb-2 text-sm font-semibold'>{label}</h2>
+          <div className='flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1.5 lg:flex-nowrap'>
+            <Link
+              prefetch={false}
+              href={`/account/${address}`}
+              onClick={onProfileClick}
+              className='flex min-w-0 max-w-full items-center gap-2 normal-case hover:text-gray-200 [overflow-wrap:anywhere]'
+            >
+              <DisplayAddress address={address} pfpSize={30} showPfpIfExists showFallbackPfp showLoadingSkeleton linkToProfile={false} />
+            </Link>
+            <div className='flex max-w-full shrink-0 flex-wrap items-center gap-2'>
+              <CopyAddressButton address={address} />
+              <SocialMediaLinks address={address} />
+            </div>
           </div>
         </div>
-        <CreatorBadges stats={stats.data} counts={counts.data} />
-        <div className='mt-3 flex w-full min-w-0 flex-col items-center gap-1 rounded-lg bg-white/5 px-3 py-2 text-center'>
+        {/* Keep the existing badge ranking and artwork. On mobile the third
+            badge is hidden and the first two occupy their own narrow column. */}
+        <div className='col-start-2 row-start-1 row-span-2 self-start empty:hidden max-lg:w-[76px] max-lg:pl-3 max-lg:[&>ul]:mt-0 max-lg:[&>ul]:flex-col max-lg:[&>ul]:items-center max-lg:[&>ul]:gap-2 max-lg:[&>ul>li]:w-full max-lg:[&>ul>li]:max-w-none max-lg:[&>ul>li]:flex-none max-lg:[&>ul>li]:gap-0.5 max-lg:[&>ul>li]:text-[10px] max-lg:[&>ul>li]:break-words max-lg:[&>ul>li>span]:max-w-full max-lg:[&>ul>li:nth-child(n+3)]:hidden max-lg:[&>ul>li>svg]:h-8 max-lg:[&>ul>li>svg]:w-7'>
+          <CreatorBadges stats={stats.data} counts={counts.data} />
+        </div>
+        <div className='col-start-1 row-start-2 mt-2 flex w-full min-w-0 self-start flex-col items-center gap-0.5 rounded-lg bg-white/5 px-2 py-1.5 text-center lg:mt-3 lg:gap-1 lg:px-3 lg:py-2'>
           <button
             type='button'
-            className='-my-1 inline-flex min-h-7 items-center gap-1 rounded-md px-2 text-xs text-gray-300 hover:text-white focus-visible:ring-2 focus-visible:ring-white'
+            className='-my-1 inline-flex min-h-7 items-center gap-1 rounded-md px-2 text-[10px] text-gray-300 hover:text-white focus-visible:ring-2 focus-visible:ring-white lg:text-xs'
             aria-label='About poidh score'
             aria-expanded={showScoreInfo}
             aria-controls={scoreInfoId}
             onClick={() => setShowScoreInfo((open) => !open)}
           >
             poidh score
-            <span aria-hidden='true'><InfoIcon size={16} /></span>
+            <span aria-hidden='true' className='max-lg:[&>svg]:h-3 max-lg:[&>svg]:w-3'><InfoIcon size={16} /></span>
           </button>
-          <div className="w-full min-w-0 break-all text-3xl font-bold text-poidhRed font-['PixeloidSans'] [text-shadow:-0.5px_-0.5px_0_white,0.5px_-0.5px_0_white,-0.5px_0.5px_0_white,0.5px_0.5px_0_white]">
+          <div className="w-full min-w-0 break-all text-base lg:text-3xl font-bold text-poidhRed font-['PixeloidSans'] [text-shadow:-0.5px_-0.5px_0_white,0.5px_-0.5px_0_white,-0.5px_0.5px_0_white,0.5px_0.5px_0_white]">
             {score ?? (stats.isPending ? '…' : '—')}
           </div>
           <div
@@ -70,10 +81,6 @@ export default function ProfileIdentityCard({
           </div>
         </div>
       </div>
-      <Link prefetch={false} href={`/account/${address}`} onClick={onProfileClick}
-        className='flex items-center justify-between border-t border-white/20 px-4 py-3 text-sm hover:bg-white/10 focus-visible:underline'>
-        view full profile <span aria-hidden='true'>→</span>
-      </Link>
     </section>
   );
 }
