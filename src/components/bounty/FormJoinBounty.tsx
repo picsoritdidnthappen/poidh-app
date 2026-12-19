@@ -30,7 +30,6 @@ export default function FormJoinBounty({
   onClose: () => void;
 }) {
   const [amount, setAmount] = useState<string>('');
-  const [usdPerToken, setUsdPerToken] = useState<number | null>(null);
   const [showSuccess, setShowSuccess] = useState(false);
   const utils = trpc.useUtils();
 
@@ -46,8 +45,34 @@ export default function FormJoinBounty({
   const setPollingChainId = useSetAtom(pollingChainIdAtom);
   const pollingChainId = useAtomValue(pollingChainIdAtom);
 
-  const price =
-    trpc.web3.fetchPrice.useQuery({ currency: chain.currency }).data ?? 0;
+  const { data: quote } = trpc.web3.fetchPrice.useQuery(
+    { currency: chain.currency },
+    { enabled: open, staleTime: 60_000, refetchOnWindowFocus: false }
+  );
+  // Derive the estimate from the current input and cached quote, so a quote
+  // update never leaves a stale USD estimate in the form.
+  const hasPrice = typeof quote === 'number' && Number.isFinite(quote) && quote > 0;
+  const price = typeof quote === 'number' && hasPrice ? quote : 0;
+  const enteredAmount = Number(amount);
+  const usdPerToken = Number.isFinite(enteredAmount) && enteredAmount > 0 &&
+    hasPrice && Number.isFinite(enteredAmount * price)
+    ? enteredAmount * price
+    : null;
+
+  const currentReward = Number(formatEther(BigInt(currentAmount)));
+  let newReward = currentReward + enteredAmount;
+  try {
+    // Use the actual wei sum to avoid double rounding near a cent boundary.
+    if (amount && enteredAmount > 0) {
+      newReward = Number(formatEther(BigInt(currentAmount) + parseEther(amount)));
+    }
+  } catch {
+    // Keep incomplete inputs editable; the transaction handler is unchanged.
+    newReward = NaN;
+  }
+  const totalUsd = usdPerToken !== null && Number.isFinite(newReward * price)
+    ? (newReward * price).toFixed(2)
+    : null;
 
   const bountyMutation = useMutation({
     mutationFn: async () => {
@@ -97,14 +122,8 @@ export default function FormJoinBounty({
   const handleAmountChange = (event: React.ChangeEvent<HTMLInputElement>) => {
     const raw = event.target.value;
     if (raw.split(/[.,]/)[0].length > 20) return;
-    const value = Number(raw);
 
     setAmount(raw);
-    if (!isNaN(value) && value > 0) {
-      setUsdPerToken(parseFloat((value * price).toFixed(2)));
-    } else {
-      setUsdPerToken(null);
-    }
   };
 
   return (
@@ -113,7 +132,6 @@ export default function FormJoinBounty({
         open={open}
         onClose={() => {
           onClose();
-          setUsdPerToken(null);
           setAmount('');
         }}
         className='relative z-50'
@@ -123,7 +141,6 @@ export default function FormJoinBounty({
             <button
               onClick={() => {
                 onClose();
-                setUsdPerToken(null);
                 setAmount('');
               }}
               className='absolute top-4 right-4 text-white/80 hover:text-white transition-colors'
@@ -161,7 +178,7 @@ export default function FormJoinBounty({
                 />
                 {usdPerToken !== null && (
                   <span className='absolute right-4 top-1/2 -translate-y-1/2 text-gray-300 font-semibold pointer-events-none max-w-[120px] truncate text-right'>
-                    (${formatAmountShort({ amount: usdPerToken })})
+                    (${usdPerToken.toFixed(2)})
                   </span>
                 )}
               </div>
@@ -174,14 +191,14 @@ export default function FormJoinBounty({
                   </p>
                 )}
               </div>
-              {amount && Number(amount) > 0 && (
+              {amount && Number(amount) > 0 && Number.isFinite(newReward) && (
                 <div className='w-full mb-2 space-y-0.5'>
                   <div className='flex items-center justify-between text-[13px] leading-tight font-mono'>
                     <span className='text-white/60'>current reward:</span>
                     <span className='text-right min-w-[110px] text-white/60 font-normal'>
                       {formatAmountShort({
-                        amount: Number(formatEther(BigInt(currentAmount))),
-                        precision: 3,
+                        amount: currentReward,
+                        precision: 5,
                       })}{' '}
                       {chain.currency.toLowerCase()}
                     </span>
@@ -191,8 +208,8 @@ export default function FormJoinBounty({
                     <span className='text-right min-w-[110px] text-white/60 font-normal'>
                       +
                       {formatAmountShort({
-                        amount: Number(amount),
-                        precision: 3,
+                        amount: enteredAmount,
+                        precision: 5,
                       })}{' '}
                       {chain.currency.toLowerCase()}
                     </span>
@@ -201,23 +218,16 @@ export default function FormJoinBounty({
                     <span className='text-white/60'>new total:</span>
                     <span className='text-right min-w-[110px] text-white/60 font-normal'>
                       {formatAmountShort({
-                        amount:
-                          Number(formatEther(BigInt(currentAmount))) +
-                          Number(amount),
-                        precision: 3,
+                        amount: newReward,
+                        precision: 5,
                       })}{' '}
                       {chain.currency.toLowerCase()}
-                      {usdPerToken !== null && price > 0 && (
+                      {totalUsd !== null && (
                         <span className='ml-1'>
                           (
                           <span className='font-bold text-white'>
                             $
-                            {formatAmountShort({
-                              amount:
-                                (Number(formatEther(BigInt(currentAmount))) +
-                                  Number(amount)) *
-                                price,
-                            })}
+                            {totalUsd}
                           </span>
                           )
                         </span>
@@ -244,7 +254,6 @@ export default function FormJoinBounty({
                   }
 
                   onClose();
-                  setUsdPerToken(null);
                   bountyMutation.mutate();
                 } else {
                   toast.error('Please connect wallet to continue');
