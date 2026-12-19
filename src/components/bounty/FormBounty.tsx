@@ -24,7 +24,6 @@ import { ExpandMoreIcon, InfoIcon, CloseIcon } from '@/components/global/Icons';
 import { useSetAtom } from 'jotai';
 import { pollingChainIdAtom, setLoadingAtom } from '@/store/loading';
 import { trpc, trpcClient } from '@/trpc/client';
-import { formatAmountShort } from '@/utils/utils';
 import { Chain, Netname } from '@/utils/types';
 import { chains } from '@/utils/config';
 import DynamicChainIcon from '@/components/global/DynamicChainIcon';
@@ -108,7 +107,6 @@ const FormBounty = forwardRef<FormBountyHandle, FormBountyProps>(
   const [description, setDescription] = useState(initialDraft?.description ?? '');
   const [amount, setAmount] = useState(initialDraft?.amount ?? '');
   const [album, setAlbum] = useState(initialDraft?.album ?? prefilledAlbum);
-  const [usdPerToken, setUsdPerToken] = useState<number | null>(null);
   const [isOpenBounty, setIsOpenBounty] = useState(initialDraft?.isOpenBounty ?? true);
   const [descriptionPreview, setDescriptionPreview] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
@@ -126,9 +124,19 @@ const FormBounty = forwardRef<FormBountyHandle, FormBountyProps>(
   const [currentChain, setCurrentChain] = useState<Chain>(
     initialDraft ? chains[initialDraft.chain] : chain.slug === 'degen' ? chains.base : chain
   );
-  const price =
-    trpc.web3.fetchPrice.useQuery({ currency: currentChain.currency }).data ??
-    0;
+  const { data: quote } = trpc.web3.fetchPrice.useQuery(
+    { currency: currentChain.currency },
+    { enabled: open, staleTime: 60_000, refetchOnWindowFocus: false }
+  );
+  // Derive the estimate from the current input and cached quote, so a quote
+  // update never leaves a stale USD estimate in the form.
+  const hasPrice = typeof quote === 'number' && Number.isFinite(quote) && quote > 0;
+  const price = typeof quote === 'number' && hasPrice ? quote : 0;
+  const enteredAmount = Number(amount);
+  const usdPerToken = Number.isFinite(enteredAmount) && enteredAmount > 0 &&
+    hasPrice && Number.isFinite(enteredAmount * price)
+    ? enteredAmount * price
+    : null;
   const inputRef = useRef<HTMLInputElement | null>(null);
   const usdRef = useRef<HTMLSpanElement | null>(null);
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -151,15 +159,6 @@ const FormBounty = forwardRef<FormBountyHandle, FormBountyProps>(
       setAlbum(prefilledAlbum);
     }
   }, [prefilledAlbum, initialDraft]);
-
-  useEffect(() => {
-    if (amount) {
-      const value = Number(amount);
-      if (!isNaN(value) && value > 0) {
-        setUsdPerToken(parseFloat((value * price).toFixed(2)));
-      }
-    }
-  }, [price, amount]);
 
   // A saved CID represents one immutable snapshot of these fields.
   useEffect(() => {
@@ -287,7 +286,6 @@ const FormBounty = forwardRef<FormBountyHandle, FormBountyProps>(
       }
 
       onClose();
-      setUsdPerToken(null);
       setName('');
       setDescription('');
       setDescriptionHeight(null);
@@ -883,15 +881,7 @@ const FormBounty = forwardRef<FormBountyHandle, FormBountyProps>(
 
                         if (raw.split(/[.,]/)[0].length > 20) return;
 
-                        const value = Number(raw);
-
                         setAmount(raw);
-
-                        if (!isNaN(value) && value > 0) {
-                          setUsdPerToken(parseFloat((value * price).toFixed(2)));
-                        } else {
-                          setUsdPerToken(null);
-                        }
                       }}
                       className={`border bg-transparent border-[#D1ECFF] py-2 px-2 rounded-md w-full overflow-hidden whitespace-nowrap text-ellipsis transition-colors duration-150 placeholder:text-slate-400 ${
                         amount ? 'pr-40' : 'pr-28'
@@ -982,7 +972,7 @@ const FormBounty = forwardRef<FormBountyHandle, FormBountyProps>(
                         ref={usdRef}
                         className='absolute top-1/2 -translate-y-1/2 text-gray-300 pointer-events-none max-w-[120px] truncate text-right px-2 rounded-md right-16'
                       >
-                        (${formatAmountShort({ amount: usdPerToken })})
+                        (${usdPerToken.toFixed(2)})
                       </span>
                     )}
                   </div>
