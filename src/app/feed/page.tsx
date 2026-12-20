@@ -107,7 +107,7 @@ export default function Feed() {
               <FeedTimeline
                 key={`${display}:${address ?? ''}:${type}:${chain}`}
                 activities={wantsActivities ? (activities.data?.pages.flatMap((page) => page.items) ?? []) : []}
-                isYouFeed={isYouFeed} type={type} chain={chain}
+                address={address} type={type} chain={chain}
                 hasNextActivity={wantsActivities && !!activities.hasNextPage}
                 isFetchingNextActivity={wantsActivities && activities.isFetchingNextPage}
                 onLoadMoreActivity={handleLoadMore}
