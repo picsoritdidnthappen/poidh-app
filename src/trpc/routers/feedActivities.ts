@@ -41,6 +41,28 @@ function compareCursor(a: Cursor, b: Cursor) {
   return a.kind === 'comment' ? -1 : 1;
 }
 
+// Cache only the public first page of all-activity transactions per chain,
+// including the unified 'all' key. Comments and winner lookups stay live.
+async function readTransactions(filters: Prisma.TransactionsWhereInput[], take: number) {
+  return prisma.transactions.findMany({
+    where: { AND: filters },
+    include: { bounty: { select: bountySelect }, claim: { select: claimSelect } },
+    orderBy: [{ timestamp: 'desc' }, { chainId: 'desc' }, { tx: 'desc' }, { index: 'desc' }],
+    take,
+  });
+}
+const recent = new Map<string, { expires: number; rows: ReturnType<typeof readTransactions> }>();
+function publicTransactions(chain: typeof FEED_CHAINS[number], filters: Prisma.TransactionsWhereInput[]) {
+  const cached = recent.get(chain);
+  if (cached && cached.expires > Date.now()) return cached.rows;
+  const rows = readTransactions(filters, 11);
+  recent.set(chain, { expires: Date.now() + 15_000, rows });
+  void rows.catch(() => {
+    if (recent.get(chain)?.rows === rows) recent.delete(chain);
+  });
+  return rows;
+}
+
 export const feedActivities = baseProcedure.input(z.object({
   address: z.string().regex(/^0x[a-fA-F0-9]{40}$/).optional(),
   type: z.enum(FEED_TYPES).default('all'),
@@ -100,12 +122,10 @@ export const feedActivities = baseProcedure.input(z.object({
   if (input.cursor) commentFilters.push(commentAfter(input.cursor));
 
   const [txs, comments] = await Promise.all([
-    includeTxs ? prisma.transactions.findMany({
-      where: { AND: txFilters },
-      include: { bounty: { select: bountySelect }, claim: { select: claimSelect } },
-      orderBy: [{ timestamp: 'desc' }, { chainId: 'desc' }, { tx: 'desc' }, { index: 'desc' }],
-      take,
-    }) : Promise.resolve([]),
+    !includeTxs ? Promise.resolve([]) :
+      !address && !input.cursor && input.type === 'all' && input.limit === 10
+        ? publicTransactions(input.chain, txFilters)
+        : readTransactions(txFilters, take),
     includeComments ? prisma.comments.findMany({
       where: { AND: commentFilters },
       select: { id: true, body: true, parentId: true, bountyId: true, chainId: true, userAddress: true, createdAt: true, bounty: { select: bountySelect } },
