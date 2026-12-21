@@ -37,7 +37,7 @@ export default function Feed() {
   const wantsActivities = type !== 'drafts';
   const activities = trpc.accounts.feedActivities.useInfiniteQuery(
     { address, type, chain },
-    { enabled: canLoadFeed && wantsActivities, getNextPageParam: (lastPage) => lastPage.nextCursor, staleTime: 30_000, refetchOnWindowFocus: false }
+    { enabled: canLoadFeed && wantsActivities, getNextPageParam: (lastPage) => lastPage.nextCursor, staleTime: 60_000, refetchOnWindowFocus: false }
   );
 
   const feedItems = wantsActivities ? (activities.data?.pages.flatMap((page) => page.items) ?? []) : [];
