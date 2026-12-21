@@ -41,7 +41,7 @@ function compareCursor(a: Cursor, b: Cursor) {
   return a.kind === 'comment' ? -1 : 1;
 }
 
-// Cache only the public first page of all-activity transactions per chain,
+// Cache only the public first page of transactions per chain and filter,
 // including the unified 'all' key. Comments and winner lookups stay live.
 async function readTransactions(filters: Prisma.TransactionsWhereInput[], take: number) {
   return prisma.transactions.findMany({
@@ -52,13 +52,13 @@ async function readTransactions(filters: Prisma.TransactionsWhereInput[], take: 
   });
 }
 const recent = new Map<string, { expires: number; rows: ReturnType<typeof readTransactions> }>();
-function publicTransactions(chain: typeof FEED_CHAINS[number], filters: Prisma.TransactionsWhereInput[]) {
-  const cached = recent.get(chain);
+function publicTransactions(key: string, filters: Prisma.TransactionsWhereInput[]) {
+  const cached = recent.get(key);
   if (cached && cached.expires > Date.now()) return cached.rows;
   const rows = readTransactions(filters, 11);
-  recent.set(chain, { expires: Date.now() + 15_000, rows });
+  recent.set(key, { expires: Date.now() + 15_000, rows });
   void rows.catch(() => {
-    if (recent.get(chain)?.rows === rows) recent.delete(chain);
+    if (recent.get(key)?.rows === rows) recent.delete(key);
   });
   return rows;
 }
@@ -104,6 +104,12 @@ export const feedActivities = baseProcedure.input(z.object({
     chain,
   ];
   // Match the exact action strings rendered by the existing Activity component.
+  // Do not let invisible logs use up slots before pagination.
+  if (input.type === 'all') txFilters.push({ OR: [
+    { action: { in: ['bounty created', 'claim created', 'claim accepted', 'voted'] } },
+    { action: { startsWith: '+' } }, { action: { startsWith: '-' } },
+    { action: { contains: 'submitted for vote' } },
+  ] });
   if (input.type === 'bounties') txFilters.push({ action: 'bounty created' });
   if (input.type === 'claims') txFilters.push({ action: 'claim created' });
   if (input.type === 'wins') txFilters.push({ action: 'claim accepted' });
@@ -123,8 +129,8 @@ export const feedActivities = baseProcedure.input(z.object({
 
   const [txs, comments] = await Promise.all([
     !includeTxs ? Promise.resolve([]) :
-      !address && !input.cursor && input.type === 'all' && input.limit === 10
-        ? publicTransactions(input.chain, txFilters)
+      !address && !input.cursor && (input.type === 'all' || input.type === 'wins') && input.limit === 10
+        ? publicTransactions(input.type + ":" + input.chain, txFilters)
         : readTransactions(txFilters, take),
     includeComments ? prisma.comments.findMany({
       where: { AND: commentFilters },
