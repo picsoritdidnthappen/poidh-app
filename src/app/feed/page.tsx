@@ -19,43 +19,6 @@ function getActivityKey(activity: { tx: string; index?: number | null } | undefi
   return activity ? `${activity.tx}:${activity.index ?? ''}` : null;
 }
 
-function useActivityStream(address: string | undefined, type: FeedType, chain: FeedChain, enabled: boolean) {
-  return trpc.accounts.feedActivities.useInfiniteQuery(
-    { address, type, chain },
-    {
-      enabled,
-      getNextPageParam: (lastPage) => lastPage.nextCursor,
-      staleTime: 60_000,
-      refetchOnWindowFocus: false,
-    }
-  );
-}
-
-// Each chain owns its cursor. Only emit the time range covered by every
-// unfinished stream. A quiet chain can keep its older rows cached for later.
-function mergeActivityStreams(streams: ReturnType<typeof useActivityStream>[]) {
-  const sources = streams.map((query) => {
-    const pages = query.data?.pages ?? [];
-    const cursor = pages[pages.length - 1]?.nextCursor;
-    return { query, pages, boundary: cursor?.timestampMs ?? -Infinity };
-  });
-  const through = Math.max(...sources.map(s => s.boundary));
-  const pending = sources.filter(s => s.query.hasNextPage && s.boundary === through);
-  const items = sources.flatMap(s => s.pages.flatMap(page => page.items))
-    .filter(item => item.timestampMs >= through)
-    .sort((a, b) => b.timestampMs - a.timestampMs || b.chainId - a.chainId);
-  return {
-    items,
-    isLoading: streams.some(q => q.isLoading),
-    initialError: streams.some(q => q.isError && !q.data),
-    isFetching: streams.some(q => q.isFetching),
-    hasNextPage: pending.length > 0,
-    isFetchNextPageError: pending.some(s => s.query.isFetchNextPageError),
-    refetch: () => Promise.all(streams.map(q => q.refetch())),
-    fetchNextPage: () => Promise.all(pending.map(s => s.query.fetchNextPage())),
-  };
-}
-
 export default function Feed() {
   const router = useRouter();
   const pathname = usePathname();
@@ -72,15 +35,40 @@ export default function Feed() {
   const canLoadFeed = !isYouFeed || !!account.address;
   const address = isYouFeed ? account.address : undefined;
   const wantsActivities = type !== 'drafts';
-  const combineChains = !isYouFeed && type === 'all' && chain === 'all';
-  const single = useActivityStream(address, type, chain, canLoadFeed && wantsActivities && !combineChains);
-  const base = useActivityStream(undefined, 'all', '8453', combineChains);
-  const arbitrum = useActivityStream(undefined, 'all', '42161', combineChains);
-  const ethereum = useActivityStream(undefined, 'all', '1', combineChains);
-  // Preserve historical Degen entries even though its filter is retired.
-  const degen = useActivityStream(undefined, 'all', '666666666', combineChains);
-  const activities = mergeActivityStreams(combineChains ? [base, arbitrum, ethereum, degen] : [single]);
-  const feedItems = wantsActivities ? activities.items : [];
+  const activities = trpc.accounts.feedActivities.useInfiniteQuery(
+    { address, type, chain },
+    { enabled: canLoadFeed && wantsActivities, getNextPageParam: (lastPage) => lastPage.nextCursor, staleTime: 60_000, refetchOnWindowFocus: false }
+  );
+
+  // Subscribe to the same public wins query that the Wins filter uses.
+  // Never merge public results into a wallet-specific feed.
+  const includeWins = !isYouFeed && type === 'all';
+  const wins = trpc.accounts.feedActivities.useInfiniteQuery(
+    { address: undefined, type: 'wins', chain },
+    {
+      enabled: includeWins,
+      getNextPageParam: (lastPage) => lastPage.nextCursor,
+      staleTime: 60_000,
+      refetchOnWindowFocus: false,
+    }
+  );
+
+  const feedItems = wantsActivities ? (activities.data?.pages.flatMap((page) => page.items) ?? []) : [];
+  if (includeWins && activities.data && wins.data) {
+    // Keep the original cursor. Older wins belong on later pages.
+    const pages = activities.data.pages;
+    const boundary = pages[pages.length - 1]?.nextCursor?.timestampMs ?? -Infinity;
+    const keyOf = (row: (typeof feedItems)[number]) => row.chainId + ':' + row.tx + ':' + row.index;
+    const seen = new Set(feedItems.map(keyOf));
+    for (const page of wins.data.pages) {
+      for (const win of page.items) {
+        if (win.action !== 'claim accepted' || win.timestampMs < boundary || seen.has(keyOf(win))) continue;
+        seen.add(keyOf(win));
+        feedItems.push(win);
+      }
+    }
+    feedItems.sort((a, b) => b.timestampMs - a.timestampMs);
+  }
 
   // Keep the original notification query and wallet-specific seen key.
   const latestNotifiableActivity = trpc.accounts.latestNotification.useQuery(
@@ -126,6 +114,7 @@ export default function Feed() {
                 <button key={item} type='button' aria-pressed={type === item} onClick={() => {
                     if (item === 'all' && type === 'all' && canLoadFeed) {
                       if (!activities.isFetching) void activities.refetch();
+                      if (includeWins && !wins.isFetching) void wins.refetch();
                     } else setFilter(item);
                   }}
                   className={cn('min-w-0 h-9 rounded-full border border-white/50 px-0 sm:col-span-2 sm:px-1 text-[clamp(10px,2.85vw,12px)] tracking-tight sm:tracking-normal sm:text-sm whitespace-nowrap transition-colors hover:bg-white/10', type === item && 'bg-poidhRed !border-transparent text-white')}>
@@ -146,7 +135,7 @@ export default function Feed() {
               <div className='text-white/60 text-center py-8'>Please connect your wallet to see your activities</div>
             ) : wantsActivities && activities.isLoading ? (
               <FeedLoader />
-            ) : wantsActivities && activities.initialError ? (
+            ) : wantsActivities && activities.isError && !activities.data ? (
               <div className='text-center py-8'>Error loading activities. <button onClick={() => activities.refetch()} className='underline'>retry</button></div>
             ) : (
               <FeedTimeline
