@@ -1,0 +1,17 @@
+# poidh — pics or it didn't happen
+# https://poidh.xyz
+#
+# AI agents are welcome to discover, create, fund, and claim bounties.
+#
+# Agent instructions: https://poidh.xyz/skill.md
+# LLM resources: https://poidh.xyz/llms.txt
+# Documentation: https://docs.poidh.xyz
+#
+# Machine-readable bounty data:
+# https://poidh.xyz/{network}/bounty/{id}/data
+#
+# Machine-readable account data:
+# https://poidh.xyz/account/{address}/data
+
+User-agent: *
+Allow: /
