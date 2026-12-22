@@ -1,293 +1,19 @@
 import { ImageResponse } from 'next/server';
 import { createElement } from 'react';
 import { NextRequest } from 'next/server';
-import { BlockList, isIP } from 'node:net';
-import { lookup } from 'node:dns/promises';
-import { request as httpsRequest } from 'node:https';
-import { checkServerIdentity } from 'node:tls';
-import { readFile } from 'node:fs/promises';
-import { join } from 'node:path';
 import prisma from 'prisma/prisma';
 import { chains } from '@/utils/config';
-import { resolveHumanReadableNames } from '@/utils/web3';
 import { getBountyOgContext } from '@/utils/generateMetadata';
 import BountyClaimPreviewCard, { getClaimImageLayout, type ClaimPreviewContributor } from '@/components/og/BountyClaimPreviewCard';
 import type { Netname } from '@/utils/types';
 
 export const runtime = 'nodejs';
 
-const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
-// The app's own upload gateway may serve full-resolution camera photos.
-// Keep the existing lower cap for arbitrary external hosts and avatars.
-const MAX_OWN_UPLOAD_BYTES = 12 * 1024 * 1024;
-const OWN_UPLOAD_HOST = 'beige-impossible-dragon-883.mypinata.cloud';
-const MAX_JSON_BYTES = 512 * 1024;
+import { loadLogo, loadFont, loadProfiles, resolveImage, readPng, staticCard } from '@/utils/ogMedia';
+
 const CACHE_CONTROL = 'public, s-maxage=3600';
 const PLACEHOLDER_CACHE_CONTROL = 'public, s-maxage=300, stale-while-revalidate=600';
-const FETCH_TIMEOUT_MS = 5000;
 const MAX_DB_ID = 2147483647;
-const APP_URL = (process.env.NEXT_PUBLIC_APP_URL || 'https://poidh.xyz').replace(/\/$/, '');
-
-let fontPromise: Promise<ArrayBuffer> | null = null;
-
-function loadFont(): Promise<ArrayBuffer> {
-  if (!fontPromise) {
-    fontPromise = readFile(
-      join(process.cwd(), 'public', 'fonts', 'GeistMono-Regular.ttf')
-    )
-      .then((data) => Uint8Array.from(data).buffer as ArrayBuffer)
-      .catch((error) => {
-        fontPromise = null;
-        throw error;
-      });
-  }
-
-  return fontPromise;
-}
-
-// Claim images may be hosted externally. Reject obvious local/internal URLs,
-// credentials, non-HTTPS schemes, IP literals, and redirects before fetching.
-function publicHttpsUrl(value: string, base?: string): string | null {
-  const trimmed = value.trim();
-  const input = trimmed.startsWith('ipfs://')
-    ? `https://gateway.pinata.cloud/ipfs/${trimmed.slice(7)}`
-    : trimmed;
-
-  try {
-    const url = new URL(input, base);
-    const hostname = url.hostname.toLowerCase().replace(/\.$/, '');
-    if (
-      url.protocol !== 'https:' ||
-      (url.port && url.port !== '443') ||
-      url.username ||
-      url.password ||
-      !hostname.includes('.') ||
-      isIP(hostname.replace(/^\[|\]$/g, '')) !== 0 ||
-      hostname === 'localhost' ||
-      hostname.endsWith('.localhost') ||
-      hostname.endsWith('.local') ||
-      hostname.endsWith('.internal')
-    ) {
-      return null;
-    }
-    url.hostname = hostname;
-    url.hash = '';
-    return url.toString();
-  } catch {
-    return null;
-  }
-}
-
-// Deny non-public and special-use IPv4 ranges, including carrier-grade NAT,
-// link-local/cloud metadata, loopback, documentation and multicast space.
-const blockedAddresses = new BlockList();
-const blockedV4: Array<[string, number]> = [
-  ['0.0.0.0', 8], ['10.0.0.0', 8], ['100.64.0.0', 10],
-  ['127.0.0.0', 8], ['169.254.0.0', 16], ['172.16.0.0', 12],
-  ['192.0.0.0', 24], ['192.0.2.0', 24], ['192.88.99.0', 24],
-  ['192.168.0.0', 16], ['198.18.0.0', 15], ['198.51.100.0', 24],
-  ['203.0.113.0', 24], ['224.0.0.0', 3],
-];
-for (const [address, prefix] of blockedV4) {
-  blockedAddresses.addSubnet(address, prefix, 'ipv4');
-}
-
-// Only globally routed IPv6 unicast is eligible; exclude special-purpose
-// allocations and transition mechanisms inside that range as well.
-const globalV6 = new BlockList();
-globalV6.addSubnet('2000::', 3, 'ipv6');
-const blockedV6: Array<[string, number]> = [
-  ['2001::', 23], ['2001:db8::', 32], ['2002::', 16], ['3fff::', 20],
-];
-for (const [address, prefix] of blockedV6) {
-  blockedAddresses.addSubnet(address, prefix, 'ipv6');
-}
-
-function isPublicAddress(address: string): boolean {
-  const family = isIP(address);
-  if (family === 4) return !blockedAddresses.check(address, 'ipv4');
-  if (family === 6) {
-    return globalV6.check(address, 'ipv6') &&
-      !blockedAddresses.check(address, 'ipv6');
-  }
-  return false;
-}
-
-type BoundedImageResponse = { bytes: Buffer; contentType: string };
-
-async function fetchBounded(rawUrl: string, maxBytes: number, context: string): Promise<BoundedImageResponse | null> {
-  const safeUrl = publicHttpsUrl(rawUrl);
-  if (!safeUrl) {
-    console.warn('Claim OG media rejected', { context, reason: 'unsafe URL' });
-    return null;
-  }
-  const url = new URL(safeUrl);
-  const warn = (reason: string, details: Record<string, unknown> = {}) =>
-    console.warn('Claim OG media rejected', { context, host: url.hostname, reason, ...details });
-
-  // One deadline for DNS, TLS and the entire response body.
-  const signal = AbortSignal.timeout(FETCH_TIMEOUT_MS);
-  return new Promise((resolve) => {
-    const finish = (result: BoundedImageResponse | null) => {
-      signal.removeEventListener('abort', onAbort);
-      resolve(result);
-    };
-    const onAbort = () => { warn('download deadline exceeded'); finish(null); };
-    signal.addEventListener('abort', onAbort, { once: true });
-
-    void (async () => {
-      try {
-        const addresses = await lookup(url.hostname, { all: true, verbatim: true });
-        if (signal.aborted || !addresses.length ||
-            addresses.some(({ address }) => !isPublicAddress(address))) {
-          if (!signal.aborted) warn('DNS returned no eligible public addresses');
-          finish(null);
-          return;
-        }
-
-        // Connect to the already-validated IP, never resolve the hostname a
-        // second time. Keep the original hostname for SNI, Host and TLS checks.
-        // Prefer IPv4 when available for hosting environments without IPv6 egress.
-        const target = addresses.find(({ family }) => family === 4) ?? addresses[0];
-        const req = httpsRequest({
-          hostname: target.address,
-          family: target.family,
-          port: 443,
-          path: url.pathname + url.search,
-          method: 'GET',
-          agent: false,
-          servername: url.hostname,
-          rejectUnauthorized: true,
-          checkServerIdentity: (_hostname, cert) => checkServerIdentity(url.hostname, cert),
-          signal,
-          headers: {
-            Host: url.host,
-            Accept: 'image/png,image/jpeg,image/webp,image/gif,application/json',
-            'Accept-Encoding': 'identity',
-          },
-        }, (response) => {
-          response.on('error', () => finish(null));
-          response.on('aborted', () => finish(null));
-          response.on('close', () => {
-            if (!response.complete) finish(null);
-          });
-
-          // Native HTTPS does not follow redirects. Only accept a 2xx body.
-          const status = response.statusCode ?? 0;
-          const announcedLength = Number(response.headers['content-length']);
-          const encoding = response.headers['content-encoding'];
-          if (status < 200 || status >= 300 || announcedLength > maxBytes ||
-              (encoding && encoding.toLowerCase() !== 'identity')) {
-            warn('HTTP status, download size or content encoding rejected', { status, announcedLength, maxBytes, encoding });
-            finish(null);
-            response.destroy();
-            return;
-          }
-
-          const contentType = (response.headers['content-type'] ?? '').toLowerCase();
-          const limit = contentType.includes('json') ? Math.min(maxBytes, MAX_JSON_BYTES) : maxBytes;
-          if (announcedLength > limit) {
-            warn('announced body exceeds limit', { announcedLength, limit });
-            finish(null);
-            response.destroy();
-            return;
-          }
-          const chunks: Buffer[] = [];
-          let length = 0;
-          response.on('data', (chunk: Buffer) => {
-            length += chunk.length;
-            if (length > limit) {
-              warn('body exceeds limit', { limit });
-              finish(null);
-              response.destroy();
-              return;
-            }
-            chunks.push(chunk);
-          });
-          response.on('end', () => {
-            if (!response.complete || length > limit || signal.aborted) {
-              finish(null);
-              return;
-            }
-            finish({ bytes: Buffer.concat(chunks, length), contentType });
-          });
-        });
-        req.on('error', (error: NodeJS.ErrnoException) => {
-          if (!signal.aborted) warn('HTTPS request failed', { code: error.code ?? 'unknown' });
-          finish(null);
-        });
-        req.end();
-      } catch (error) {
-        if (!signal.aborted) warn('DNS or connection failed', { code: (error as NodeJS.ErrnoException)?.code ?? 'unknown' });
-        finish(null);
-      }
-    })();
-  });
-}
-
-function supportedMime(bytes: Buffer): string | null {
-  if (
-    bytes.length >= 8 &&
-    bytes.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))
-  ) return 'image/png';
-  if (bytes.length >= 3 && bytes[0] === 255 && bytes[1] === 216 && bytes[2] === 255) {
-    return 'image/jpeg';
-  }
-  if (
-    bytes.length >= 12 &&
-    bytes.toString('ascii', 0, 4) === 'RIFF' &&
-    bytes.toString('ascii', 8, 12) === 'WEBP'
-  ) return 'image/webp';
-  if (bytes.length >= 6 && ['GIF87a', 'GIF89a'].includes(bytes.toString('ascii', 0, 6))) {
-    return 'image/gif';
-  }
-  return null;
-}
-
-async function resolveImage(rawUri: string, context: string, isClaimArtwork = false): Promise<{ src: string; mime: string; bytes: Buffer } | null> {
-  const url = publicHttpsUrl(rawUri);
-  if (!url) {
-    console.warn('Claim OG media rejected', { context, reason: 'unsafe or invalid media URL' });
-    return null;
-  }
-  const byteLimit = (target: string) => isClaimArtwork && new URL(target).hostname === OWN_UPLOAD_HOST
-    ? MAX_OWN_UPLOAD_BYTES : MAX_IMAGE_BYTES;
-  const warn = (reason: string, details: Record<string, unknown> = {}) =>
-    console.warn('Claim OG media rejected', { context, reason, ...details });
-
-  try {
-    let response = await fetchBounded(url, byteLimit(url), context);
-    if (!response) return null;
-
-    let mime = supportedMime(response.bytes);
-    if (!mime && response.bytes.length <= MAX_JSON_BYTES) {
-      try {
-        const json = JSON.parse(response.bytes.toString('utf8')) as { image?: unknown };
-        if (typeof json.image !== 'string' || !json.image.trim()) {
-          warn('metadata has no image', { contentType: response.contentType });
-          return null;
-        }
-        const nestedUrl = publicHttpsUrl(json.image, url);
-        if (!nestedUrl) { warn('unsafe metadata image URL'); return null; }
-        response = await fetchBounded(nestedUrl, byteLimit(nestedUrl), context + ':metadata-image');
-        if (!response) return null;
-        mime = supportedMime(response.bytes);
-      } catch {
-        warn('unsupported image or invalid JSON', { contentType: response?.contentType, bytes: response?.bytes.length });
-        return null;
-      }
-    }
-
-    if (!mime) { warn('unsupported image format', { contentType: response.contentType, bytes: response.bytes.length }); return null; }
-    return {
-      src: `data:${mime};base64,${response.bytes.toString('base64')}`,
-      mime,
-      bytes: response.bytes,
-    };
-  } catch {
-    return null;
-  }
-}
 
 // Match getGenerativePlaceholderImageUrl in ClaimMediaParts.tsx.
 // That module is client-only; keep this server-side equivalent dependency-free.
@@ -407,71 +133,8 @@ async function frostClaimImage(
   }
 }
 
-// Reuse the existing bounty OG identity lookup, in a single batch for the
-// claimant and at most four contributors. All avatars still go through the
-// same bounded public-HTTPS media resolver and Sharp preprocessing.
-async function loadClaimProfiles(addresses: string[], context: string): Promise<Map<string, ClaimPreviewContributor>> {
-  const unique = [...new Set(addresses.map((address) => address.toLowerCase()))];
-  type User = { address: string; farcasterTag: string | null; pfpUrl: string | null };
-  const usersByAddress = new Map<string, User>();
-  try {
-    const response = await fetch(
-      `${APP_URL}/api/trpc/neynar.usersData?input=${encodeURIComponent(
-        JSON.stringify({ json: { addresses: unique } })
-      )}`,
-      { next: { revalidate: 300 }, signal: AbortSignal.timeout(FETCH_TIMEOUT_MS) }
-    );
-    if (response.ok) {
-      const json = await response.json();
-      const users: unknown = json?.result?.data?.json;
-      if (Array.isArray(users)) {
-        for (const user of users) {
-          if (typeof user?.address !== 'string') continue;
-          const address = user.address.toLowerCase();
-          if (!unique.includes(address)) continue;
-          usersByAddress.set(address, {
-            address,
-            farcasterTag: typeof user.farcasterTag === 'string' && user.farcasterTag.trim() ? user.farcasterTag.trim() : null,
-            pfpUrl: typeof user.pfpUrl === 'string' && user.pfpUrl.trim() ? user.pfpUrl : null,
-          });
-        }
-      }
-    }
-  } catch {
-    // Identity service outages must not prevent image generation.
-  }
-  const unresolved = unique.filter((address) => !usersByAddress.get(address)?.farcasterTag);
-  const names = unresolved.length
-    ? await resolveHumanReadableNames(unresolved).catch(() => ({} as Record<string, string>))
-    : {} as Record<string, string>;
-  const profiles = await Promise.all(unique.map(async (address): Promise<ClaimPreviewContributor> => {
-    const user = usersByAddress.get(address);
-    let pfpUrl: string | null = null;
-    if (user?.pfpUrl) {
-      try {
-        const avatar = await resolveImage(user.pfpUrl, context + ':avatar:' + address.slice(0, 6));
-        if (avatar) {
-          const { default: sharp } = await import('sharp');
-          const png = await sharp(avatar.bytes, { animated: false, limitInputPixels: 25_000_000 })
-            .timeout({ seconds: 5 })
-            .rotate()
-            .resize(108, 108, { fit: 'cover', position: 'centre' })
-            .png()
-            .toBuffer();
-          pfpUrl = `data:image/png;base64,${png.toString('base64')}`;
-        }
-      } catch (error) {
-        console.warn('Claim OG avatar preprocessing failed', { context, error });
-      }
-    }
-    const match = names?.[address];
-    const resolvedName = typeof match === 'string' && match.length > 0 ? match : null;
-    return { address, label: user?.farcasterTag || resolvedName || address.slice(0, 6), pfpUrl };
-  }));
-  return new Map(profiles.map((profile) => [profile.address, profile]));
-}
-
 export async function GET(request: NextRequest) {
+  const started = Date.now();
   const url = new URL(request.url);
   const netname = url.searchParams.get('netname');
   const rawBounty = url.searchParams.get('bounty') ?? '';
@@ -541,12 +204,13 @@ export async function GET(request: NextRequest) {
     const contributorCount = isWinner ? bounty.participations.length : 0;
     const isPreview = imageFormat === 'preview';
     const context = `${net}/${bountyId}/${claim.id}`;
-    const [claimImage, fontData, profiles] = await Promise.all([
+    const [claimImage, fontData, logo, profiles] = await Promise.all([
       typeof claim.url === 'string' && claim.url.trim()
         ? resolveImage(claim.url, context + ':artwork', true)
         : Promise.resolve(null),
       loadFont(),
-      loadClaimProfiles([claim.issuer, ...contributorAddresses], context),
+      loadLogo(),
+      loadProfiles([claim.issuer, ...contributorAddresses], context),
     ]);
     const profileFor = (address: string): ClaimPreviewContributor =>
       profiles.get(address.toLowerCase()) ?? { address, label: address.slice(0, 6), pfpUrl: null };
@@ -574,6 +238,7 @@ export async function GET(request: NextRequest) {
       const image = new ImageResponse(
         createElement(BountyClaimPreviewCard, {
           bountyData,
+          logo,
           claimImage: media.src,
           claimImageHasFrosting: media.hasFrosting,
           claimTitle: claim.title,
@@ -593,7 +258,7 @@ export async function GET(request: NextRequest) {
         }
       );
       // ImageResponse renders lazily. Await the stream inside the try/catch.
-      return await image.arrayBuffer();
+      return readPng(image);
     };
 
     let png: ArrayBuffer;
@@ -620,6 +285,7 @@ export async function GET(request: NextRequest) {
       console.info('Claim OG using generated artwork', { context, resolvedImage: !!claimImage });
     }
 
+    console.info('claim-og', { context, ms: Date.now() - started, bytes: png.byteLength, usingPlaceholder });
     return new Response(png, {
       headers: {
         'Content-Type': 'image/png',
@@ -628,9 +294,6 @@ export async function GET(request: NextRequest) {
     });
   } catch (error) {
     console.error('Error generating claim OG image:', error);
-    return new Response('Failed to generate claim OG image', {
-      status: 503,
-      headers: { 'Cache-Control': 'no-store' },
-    });
+    return staticCard();
   }
 }

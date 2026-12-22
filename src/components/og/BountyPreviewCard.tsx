@@ -2,7 +2,6 @@ import { formatAmount } from '@/utils/utils';
 import { formatEther } from 'viem';
 import { ChainId } from '@/utils/types';
 import { getChainById } from '@/utils/config';
-import { resolveHumanReadableNames } from '@/utils/web3';
 import DynamicChainIcon from '@/components/global/DynamicChainIcon';
 import PatternAvatar from '@/components/global/PatternAvatar';
 import { selectBountyEmoji } from '@/utils/bountyEmoji';
@@ -12,6 +11,7 @@ export type BountyPreviewData = {
   amount: string;
   chainId: ChainId;
   currencyRate: number;
+  displayUsd?: string;
   participants: string[];
 };
 export type FarcasterUser = { username: string; pfp_url: string };
@@ -65,10 +65,12 @@ function fitTitle(value: string, width: number, height: number, preview: boolean
 
 export default async function BountyPreviewCard({
   bountyData,
+  logo,
   farcasterParticipants,
   imageFormat = 'og',
 }: {
   bountyData: BountyPreviewData;
+  logo: string;
   farcasterParticipants: { [address: string]: FarcasterUser[] };
   imageFormat?: 'og' | 'preview';
 }) {
@@ -88,20 +90,19 @@ export default async function BountyPreviewCard({
   // Keep the existing identities and ranking, but cap visible contributors.
   // No extra lookup is necessary for the decorative artwork.
   const shown = addresses.slice(0, visibleContributorLimit(imageFormat));
-  const unresolved = shown.filter((address) => !farcasterParticipants[address]?.[0]?.username);
-  const resolvedNames = unresolved.length
-    ? await resolveHumanReadableNames(unresolved).catch(() => ({} as Record<string, string>))
-    : {} as Record<string, string>;
   const display = shown.map((address) => {
     const user = farcasterParticipants[address]?.[0];
-    return { address, pfpUrl: user?.pfp_url, label: user?.username || resolvedNames[address] || address.slice(0, 6) };
+    return { address, pfpUrl: user?.pfp_url, label: user?.username || address.slice(0, 6) };
   });
-  const fullAmount = formatAmount({
+  const formatted = formatAmount({
     amount: formatEther(BigInt(bountyData.amount)),
     price: bountyData.currencyRate.toString(),
     currency: chain.currency,
     precision: 4,
   });
+  const fullAmount = bountyData.displayUsd
+    ? formatted.replace(/\([0-9.]+ usd\)$/, '(' + bountyData.displayUsd + ' usd)')
+    : formatted;
   // Keep the native currency and USD on the same baseline at the same size.
   // Fit the entire formatted string, including large or unusual reward amounts.
   const amountSize = Math.min(preview ? 34 : 58, Math.floor(leftWidth / (Math.max(1, Array.from(fullAmount).length) * 0.66)));
@@ -177,7 +178,7 @@ export default async function BountyPreviewCard({
         )}
         <div style={{ width: leftWidth, flexShrink: 0, display: 'flex', fontSize: amountSize, lineHeight: 1.12, fontWeight: 600, whiteSpace: 'nowrap' }}>{fullAmount}</div>
         <div style={{ width: width - pad * 2, flexShrink: 0, height: preview ? 38 : 62, display: 'flex', alignItems: 'center', justifyContent: 'flex-start' }}>
-          <img src='https://poidh.xyz/Logo_poidh.svg' width={preview ? 96 : 154} height={preview ? 38 : 62} alt='POIDH Logo' style={{ objectFit: 'contain' }} />
+          <img src={logo} width={preview ? 96 : 154} height={preview ? 38 : 62} alt='POIDH Logo' style={{ objectFit: 'contain' }} />
         </div>
       </div>
       <div style={{ position: 'absolute', left: heroLeft, top: preview ? 144 : 214, width: heroSize, height: heroSize, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>

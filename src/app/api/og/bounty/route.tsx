@@ -1,135 +1,74 @@
 import BountyPreviewCard, {
-  BountyPreviewData,
+  type FarcasterUser,
   visibleContributorLimit,
 } from '@/components/og/BountyPreviewCard';
-import BountyErrorCard from '@/components/og/BountyErrorCard';
 import { ImageResponse, NextRequest } from 'next/server';
-import { ChainId } from '@/utils/types';
+import type { ChainId } from '@/utils/types';
+import { loadFont, loadLogo, loadProfiles, readPng, staticCard } from '@/utils/ogMedia';
 
-export const runtime = 'edge';
+export const runtime = 'nodejs';
 
-const IMAGE_CACHE_HEADERS = {
-  'Cache-Control': 'public, max-age=0, must-revalidate',
-  'Vercel-CDN-Cache-Control':
-    'public, max-age=3600, stale-while-revalidate=86400, stale-if-error=86400',
-};
-let fontPromise: Promise<ArrayBuffer> | null = null;
-
-export async function GET(req: NextRequest) {
+export async function GET(request: NextRequest) {
+  const started = Date.now();
+  const params = new URL(request.url).searchParams;
+  const imageFormat = params.get('imageFormat') === 'preview' ? 'preview' : 'og';
+  const title = params.get('title');
+  const amount = params.get('amount');
+  const chainId = Number(params.get('chainId')) as ChainId;
+  const usd = params.get('usd');
+  const rate = params.get('currencyRate');
+  const raw = params.get('participants');
+  if (!title || !amount || !/^\d{1,78}$/.test(amount) ||
+      ![1, 8453, 42161, 666666666].includes(chainId) || raw === null ||
+      (usd !== null ? !/^\d{1,21}\.\d{2}$/.test(usd) :
+        !rate || !Number.isFinite(Number(rate)) || Number(rate) < 0)) {
+    return new Response('Invalid bounty parameters', { status: 400, headers: { 'Cache-Control': 'no-store' } });
+  }
+  const participants = [...new Set(raw.split(',').map(a => a.trim().toLowerCase())
+    .filter(a => /^0x[0-9a-f]{40}$/.test(a)))].slice(0, 8);
+  const context = 'bounty-og:' + chainId + ':' + imageFormat;
   try {
-    const { searchParams } = new URL(req.url);
-    const imageFormat: 'og' | 'preview' =
-      searchParams.get('imageFormat') === 'preview' ? 'preview' : 'og';
-    const title = searchParams.get('title');
-    const amount = searchParams.get('amount');
-    const chainId = searchParams.get('chainId');
-    const currencyRate = searchParams.get('currencyRate');
-    const participants = searchParams.get('participants');
-
-    // An empty contributor list is valid (e.g. a new or solo bounty).
-    if (!title || !amount || !currencyRate || !chainId || participants === null) {
-      return new Response('Missing or invalid parameters', {
-        status: 400,
-        headers: { 'Cache-Control': 'no-store' },
-      });
-    }
-    const participantAddresses = participants
-      .split(',')
-      .map((address) => address.trim())
-      .filter(Boolean);
-
-    const bountyPreviewData = {
-      title,
-      amount,
-      chainId: Number(chainId) as ChainId,
-      currencyRate: Number(currencyRate),
-      participants: participantAddresses,
-    } as BountyPreviewData;
-    // Only the visible identities need enrichment, in the original rank order.
-    const visibleAddresses = [...new Set(participantAddresses)].slice(0, visibleContributorLimit(imageFormat));
-    const [fontData, farcasterParticipants] = await Promise.all([
-      loadFont(),
-      loadFarcasterParticipants(visibleAddresses),
+    const [font, logo, profiles] = await Promise.all([
+      loadFont(), loadLogo(),
+      loadProfiles(participants.slice(0, visibleContributorLimit(imageFormat)), context),
     ]);
-    return new ImageResponse(
-      await BountyPreviewCard({
-        bountyData: bountyPreviewData,
-        farcasterParticipants,
-        imageFormat,
-      }),
-      {
+    const farcasterParticipants: Record<string, FarcasterUser[]> = {};
+    profiles.forEach(({ label, pfpUrl }, address) => {
+      farcasterParticipants[address] = [{ username: label, pfp_url: pfpUrl || '' }];
+    });
+    const render = async (minimal: boolean) => {
+      const card = await BountyPreviewCard({
+        bountyData: {
+          title, amount, chainId, currencyRate: Number(rate), displayUsd: usd ?? undefined,
+          participants: minimal ? [] : participants,
+        },
+        farcasterParticipants: minimal ? {} : farcasterParticipants,
+        imageFormat, logo,
+      });
+      const image = new ImageResponse(card, {
         width: imageFormat === 'og' ? 1200 : 600,
         height: imageFormat === 'og' ? 630 : 400,
-        fonts: [
-          { name: 'GeistMono', data: fontData, style: 'normal' },
-        ],
-        headers: IMAGE_CACHE_HEADERS,
-      }
-    );
-  } catch (error) {
-    console.error('Error generating bounty image:', error);
-    const errorMessage = error instanceof Error ? error.message : 'Unknown error occurred';
-    return new ImageResponse(
-      <BountyErrorCard message={`Failed to generate bounty image: ${errorMessage}`} />,
-      {
-        width: 600,
-        height: 400,
-        headers: { 'Cache-Control': 'no-store' },
-      }
-    );
-  }
-}
-
-function loadFont(): Promise<ArrayBuffer> {
-  if (!fontPromise) {
-    const fontUrl = new URL(
-      '../../../../../public/fonts/GeistMono-Regular.ttf',
-      import.meta.url
-    );
-    fontPromise = fetch(fontUrl)
-      .then((response) => {
-        if (!response.ok) {
-          throw new Error(`Failed to load GeistMono font: ${response.status}`);
-        }
-        return response.arrayBuffer();
-      })
-      .catch((error) => {
-        fontPromise = null;
-        throw error;
+        fonts: [{ name: 'GeistMono', data: font, style: 'normal' }],
       });
-  }
-  return fontPromise;
-}
-
-async function loadFarcasterParticipants(addresses: string[]) {
-  if (addresses.length === 0) return {};
-  try {
-    const uniqueAddresses = [...new Set(addresses)];
-    const res = await fetch(
-      `${process.env.NEXT_PUBLIC_APP_URL}/api/trpc/neynar.usersData?input=${encodeURIComponent(
-        JSON.stringify({ json: { addresses: uniqueAddresses } })
-      )}`,
-      { next: { revalidate: 300 } }
-    );
-    if (!res.ok) return {};
-    const json = await res.json();
-    const users: Array<{
-      address: string;
-      farcasterTag: string | null;
-      pfpUrl: string | null;
-    }> = json?.result?.data?.json ?? [];
-    const result: {
-      [address: string]: Array<{ username: string; pfp_url: string }>;
-    } = {};
-    for (const user of users) {
-      if (user.farcasterTag) {
-        result[user.address] = [
-          { username: user.farcasterTag, pfp_url: user.pfpUrl ?? '' },
-        ];
-      }
-    }
-    return result;
-  } catch {
-    return {};
+      // Rendering happens while the stream is read. Catch failures before sending headers.
+      return readPng(image);
+    };
+    let minimal = false;
+    const png = await render(false).catch(error => {
+      if (!participants.length) throw error;
+      minimal = true;
+      console.warn('Retrying bounty OG without contributors', { context });
+      return render(true);
+    });
+    console.info('bounty-og', { context, ms: Date.now() - started, bytes: png.byteLength, minimal });
+    return new Response(png, { headers: {
+      'Content-Type': 'image/png',
+      'Cache-Control': 'public, max-age=0, must-revalidate',
+      'Vercel-CDN-Cache-Control': minimal ? 'public, max-age=60' :
+        'public, max-age=3600, stale-while-revalidate=86400, stale-if-error=86400',
+    } });
+  } catch (error) {
+    console.error('Bounty OG fallback', { context, ms: Date.now() - started, error });
+    return staticCard();
   }
 }

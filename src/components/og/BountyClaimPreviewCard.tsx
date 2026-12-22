@@ -26,6 +26,7 @@ export function getClaimImageLayout(imageFormat: 'og' | 'preview') {
  */
 export default function BountyClaimPreviewCard({
   bountyData,
+  logo,
   claimImage,
   claimImageHasFrosting = false,
   claimTitle,
@@ -39,6 +40,7 @@ export default function BountyClaimPreviewCard({
   contributorCount = 0,
 }: {
   bountyData: BountyPreviewData;
+  logo: string;
   claimImage: string;
   claimImageHasFrosting?: boolean;
   claimTitle: string;
@@ -273,7 +275,7 @@ export default function BountyClaimPreviewCard({
           }}
         >
           <img
-            src='https://poidh.xyz/Logo_poidh.svg'
+            src={logo}
             width={isPreview ? 84 : 124}
             height={isPreview ? 42 : 64}
             alt='poidh logo'
