@@ -106,6 +106,24 @@ function bucketize(days: DailyPoint[], period: Period, metric: Metric): Bucket[]
   return result;
 }
 
+// Keep headroom above the tallest bar and use at most six evenly spaced intervals.
+function getYAxis(peak: number, metric: Metric) {
+  const whole = metric === 'transactions';
+  const target = peak > 0 ? peak * 1.12 : whole ? 5 : 1;
+  const minimumStep = whole ? Math.max(1, target / 6) : target / 6;
+  const unit = 10 ** Math.floor(Math.log10(minimumStep));
+  const spacing = [1, 2, 2.5, 5, 10]
+    .map(factor => factor * unit)
+    .find(n => n >= minimumStep && (!whole || Number.isInteger(n))) ?? 10 * unit;
+  const count = Math.ceil(target / spacing);
+  const formatter = new Intl.NumberFormat('en-US', { maximumSignificantDigits: 10 });
+  const ticks = Array.from({ length: count + 1 }, (_, i) => {
+    const value = Number((i * spacing).toPrecision(10));
+    return { value, label: formatter.format(value) };
+  });
+  return { max: ticks[count].value, ticks };
+}
+
 function MiniChart({ buckets, series, colors, cumulative, dailyAverage, onSelect, selected, metric } : {
   buckets: Bucket[];
   series: SeriesKey[];
@@ -134,12 +152,9 @@ function MiniChart({ buckets, series, colors, cumulative, dailyAverage, onSelect
 
   // Reserve a stable label row above the full-height selection on narrow charts.
   const compact = containerWidth < 640;
-  const left = 55, top = compact ? 38 : 20, bottom = 38, height = 300;
+  const top = compact ? 38 : 20, bottom = 38, height = 300;
   const plotHeight = height - top - bottom;
   const width = Math.max(1, containerWidth);
-  const plotWidth = Math.max(1, width - left - 15);
-  const step = plotWidth / Math.max(1, buckets.length);
-  const barWidth = Math.max(0.5, step * 0.78);
   const totals = buckets.map((bucket) => series.reduce((sum, key) => sum + bucket.count[key], 0));
   const values = cumulative ? totals.reduce<number[]>((acc, n) => {
     acc.push((acc[acc.length - 1] || 0) + n);
@@ -148,7 +163,11 @@ function MiniChart({ buckets, series, colors, cumulative, dailyAverage, onSelect
   const average = dailyAverage ? totals.map((_, index) =>
     totals.slice(Math.max(0, index - 6), index + 1).reduce((sum, n) => sum + n, 0) / Math.min(7, index + 1)
   ) : [];
-  const max = Math.max(1, ...values, ...average) * 1.12;
+  const { max, ticks } = getYAxis(Math.max(0, ...values, ...average), metric);
+  const left = Math.max(55, ...ticks.map(tick => 15 + tick.label.length * 7));
+  const plotWidth = Math.max(1, width - left - 15);
+  const step = plotWidth / Math.max(1, buckets.length);
+  const barWidth = Math.max(0.5, step * 0.78);
   const bottomY = height - bottom;
   const xx = (i: number) => left + (i + 0.5) * step;
   const yy = (n: number) => bottomY - (n / max) * plotHeight;
@@ -177,11 +196,11 @@ function MiniChart({ buckets, series, colors, cumulative, dailyAverage, onSelect
   return (
     <div ref={chartRef} className='w-full min-w-0 overflow-hidden pb-2' aria-label={`${metric === 'eth' ? 'ETH protocol volume' : 'Transaction activity'} chart; click a bar to see transactions in the selected period`}>
       <svg viewBox={`0 0 ${width} ${height}`} width='100%' height={height} className='block w-full' role='img' aria-label={metric === 'eth' ? 'poidh indexed ETH protocol volume' : 'poidh indexed transaction history'}>
-        {[0, 0.25, 0.5, 0.75, 1].map((tick) => {
-          const y = yy(max * tick);
-          return <g key={tick}>
+        {ticks.map(({ value, label }) => {
+          const y = yy(value);
+          return <g key={value}>
             <line x1={left} x2={width - 8} y1={y} y2={y} stroke='white' strokeOpacity={0.17} strokeDasharray='3 5'/>
-            <text x={left - 11} y={y + 4} textAnchor='end' fill='white' fillOpacity={0.75} fontSize={11}>{metric === 'eth' ? formatEth(max * tick) : formatNumber(Math.round(max * tick))}</text>
+            <text x={left - 11} y={y + 4} textAnchor='end' fill='white' fillOpacity={0.75} fontSize={11}>{label}</text>
           </g>;
         })}
         {buckets.map((bucket, index) => {
