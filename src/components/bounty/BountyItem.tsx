@@ -3,8 +3,7 @@
 import Link from 'next/link';
 import { formatEther } from 'viem';
 
-import { trpc } from '@/trpc/client';
-import { formatAmount, formatSortAmount, stripMarkdown } from '@/utils/utils';
+import { formatSortAmount, stripMarkdown } from '@/utils/utils';
 import DynamicChainIcon from '@/components/global/DynamicChainIcon';
 import DisplayAddress from '@/components/global/DisplayAddress';
 import { getChainById } from '@/utils/config';
@@ -35,35 +34,12 @@ export default function BountyItem({
 
   const amount = formatEther(BigInt(bounty.amount)).toString();
 
-  // Share the bounty page's cached ETH quote across cards. The indexed
-  // amountSort is a sorting snapshot and can be stale for active rewards.
-  const { data: ethPrice } = trpc.web3.fetchPrice.useQuery(
-    { currency: 'eth' },
-    {
-      enabled: chain.currency === 'eth',
-      staleTime: 60_000,
-      refetchOnWindowFocus: false,
-    }
-  );
-  const hasQuote = typeof ethPrice === 'number' && Number.isFinite(ethPrice) && ethPrice > 0;
-  const formatted = chain.currency === 'eth'
-    ? formatAmount({
-        amount,
-        currency: chain.currency,
-        price: String(hasQuote ? ethPrice : 0),
-        precision: 5,
-      })
-    : formatSortAmount({
-        amount,
-        usdAmount: bounty.amountSort,
-        currency: chain.currency,
-        precision: 5,
-      });
-
-  const rewardDisplay = chain.currency === 'eth' && !hasQuote
-    ? formatted.split(' (')[0]
-    : formatted;
-
+  const rewardDisplay = formatSortAmount({
+    amount,
+    usdAmount: bounty.amountSort,
+    currency: chain.currency,
+    precision: 5,
+  });
   const getStatusEmoji = () => {
     if (bounty.isCanceled) return '❌';
     if (bounty.inProgress === false) return '✅';
