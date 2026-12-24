@@ -1,5 +1,8 @@
 'use client';
 
+import { useQueryClient } from '@tanstack/react-query';
+import { getQueryKey } from '@trpc/react-query';
+import { useBountyReturn } from '@/hooks/useExploreScroll';
 import AlbumList from '@/components/albums/AlbumList';
 import { MagnifyingGlassIcon } from '@/components/global/Icons';
 import { trpc } from '@/trpc/client';
@@ -125,11 +128,36 @@ export default function Explore() {
     if (params.toString() !== searchParams.toString()) router.replace(`?${params.toString()}`, { scroll: false });
   }, [display, keyword, filters, router, searchParams]);
 
-  const bounties = trpc.explore.bounties.useInfiniteQuery(
-    { keyword, ...filters, limit: 15 },
-    { enabled: display === 'bounties', getNextPageParam: (lastPage) => lastPage.nextCursor,
-      staleTime: 30_000, refetchOnWindowFocus: false, retry: 1 }
-  );
+  const client = useQueryClient();
+  const input = { keyword, ...filters, limit: 15 };
+  const listKey = JSON.stringify([display, keyword, filters]);
+  const bounties = trpc.explore.bounties.useInfiniteQuery(input, {
+    enabled: display === 'bounties',
+    getNextPageParam: (lastPage) => lastPage.nextCursor,
+    staleTime: 30_000, refetchOnWindowFocus: false, retry: 1,
+  });
+  useBountyReturn(listKey, bounties.data?.pages.length ?? 0, !!bounties.hasNextPage,
+    bounties.isFetching, bounties.isError, bounties.fetchNextPage);
+
+  // A pending first request is normally deduplicated. Cancel it before a manual retry.
+  const [slow, setSlow] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const waiting = display === 'bounties' && (bounties.isFetching || bounties.isPaused);
+  useEffect(() => {
+    setSlow(false);
+    if (!waiting) return;
+    const timer = window.setTimeout(() => setSlow(true), 10_000);
+    return () => window.clearTimeout(timer);
+  }, [listKey, waiting, attempt, bounties.isFetchingNextPage]);
+  const retry = async () => {
+    const more = bounties.isFetchingNextPage || bounties.isFetchNextPageError;
+    setSlow(false);
+    setAttempt(n => n + 1);
+    await client.cancelQueries({ queryKey: getQueryKey(trpc.explore.bounties, input, 'infinite'), exact: true });
+    if (more) await bounties.fetchNextPage();
+    else await bounties.refetch();
+  };
+
   const updateSliderPosition = useCallback(() => {
     const active = tabRefs.current[['albums', 'bounties', 'users'].indexOf(display)];
     if (active?.parentElement) {
@@ -226,14 +254,45 @@ export default function Explore() {
       </Dialog>
       <div className={`${display === 'bounties' ? 'pt-1 md:pt-10' : 'pt-10'} pb-16`}>
         {display === 'albums' && <div className='lg:px-20 px-8'><AlbumList keyword={keyword} /></div>}
-        {display === 'bounties' && (bounties.isError && !bounties.data ? <div className='text-center py-16'><p>couldn't load bounties</p><button onClick={() => bounties.refetch()} className='underline mt-3'>try again</button></div> : bounties.data ? (
-          <InfiniteScroll key={JSON.stringify([keyword, filters])} loadMore={() => { if (!bounties.isFetching && bounties.hasNextPage && !bounties.isFetchNextPageError) void bounties.fetchNextPage(); }} hasMore={!!bounties.hasNextPage && !bounties.isFetching && !bounties.isFetchNextPageError} threshold={300} initialLoad={false}>
-            <BountyList bounties={uniqueItems} showChainIcon showExploreDetails />
-            {bounties.isFetchingNextPage && <div className='text-center animate-pulse'>loading…</div>}
-            {bounties.isFetchNextPageError && <div className='text-center'><button className='underline' onClick={() => bounties.fetchNextPage()}>retry loading more</button></div>}
-            {bounties.hasNextPage && !bounties.isFetchingNextPage && !bounties.isFetchNextPageError && <div className='text-center'><button className={pillClass} onClick={() => { if (!bounties.isFetching) void bounties.fetchNextPage(); }}>load more</button></div>}
-          </InfiniteScroll>
-        ) : <div className='text-center py-20 text-white/60 animate-pulse'>loading…</div>)}
+        {display === 'bounties' && (
+          <div data-explore-pages={bounties.data?.pages.length ?? 0}>
+            {uniqueItems.length > 0 ? (
+              <InfiniteScroll key={listKey}
+                loadMore={() => {
+                  if (!waiting && bounties.hasNextPage && !bounties.isFetchNextPageError) void bounties.fetchNextPage();
+                }}
+                hasMore={!!bounties.hasNextPage && !waiting && !bounties.isFetchNextPageError}
+                threshold={300} initialLoad={false}>
+                <BountyList bounties={uniqueItems} showChainIcon showExploreDetails />
+                {bounties.isFetchingNextPage && !slow && <div className='text-center animate-pulse'>loading…</div>}
+                {bounties.isFetchNextPageError && !waiting && (
+                  <div className='text-center'><button className='underline' onClick={retry}>retry loading more</button></div>
+                )}
+                {bounties.hasNextPage && !waiting && !bounties.isFetchNextPageError && (
+                  <div className='text-center'><button className={pillClass} onClick={() => void bounties.fetchNextPage()}>load more</button></div>
+                )}
+              </InfiniteScroll>
+            ) : waiting ? (
+              !slow && <div role='status' className='text-center py-20 text-white/60 animate-pulse'>loading…</div>
+            ) : bounties.isError ? (
+              <div className='text-center py-16'>
+                <p role='alert'>couldn't load bounties</p>
+                <button type='button' onClick={retry} className='underline mt-3'>try again</button>
+              </div>
+            ) : (
+              <div className='text-center py-16'>
+                <p role='status'>no bounties match your search</p>
+                <button type='button' onClick={reset} className={`${pillClass} mt-4`}>reset filters</button>
+              </div>
+            )}
+            {waiting && slow && (
+              <div className='text-center py-8'>
+                <p role='status'>taking longer than usual…</p>
+                <button type='button' onClick={retry} className='underline mt-3'>try again</button>
+              </div>
+            )}
+          </div>
+        )}
         {display === 'users' && <div className='lg:px-20 px-8'><UserList keyword={keyword} /></div>}
       </div>
       <Navbar type='bounty' />
