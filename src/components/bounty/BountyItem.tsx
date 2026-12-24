@@ -116,14 +116,16 @@ export default function BountyItem({
           )}
           {/* Description takes the remaining available space */}
           <div
-            className='mt-3 flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y pr-2'
-            style={{
+            className={`mt-3 flex-1 min-h-0 w-full pr-2 ${showExploreDetails
+              ? 'overflow-hidden'
+              : 'overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y'}`}
+            style={showExploreDetails ? undefined : {
               scrollbarWidth: 'thin',
               scrollbarColor: 'rgba(255, 255, 255, 0.22) transparent',
               WebkitOverflowScrolling: 'touch',
             }}
           >
-            <p className='normal-case whitespace-pre-line text-left leading-6 opacity-90'>
+            <p className={`normal-case whitespace-pre-line text-left leading-6 opacity-90 ${showExploreDetails ? 'line-clamp-3 break-words' : ''}`}>
               {stripMarkdown(bounty.description)}
             </p>
           </div>
