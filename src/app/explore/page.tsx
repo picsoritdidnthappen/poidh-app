@@ -147,6 +147,32 @@ export default function Explore() {
   const items = bounties.data?.pages.flatMap((page) => page.items.map((bounty) => ({ ...bounty, chainId: bounty.chainId as ChainId }))) ?? [];
   // Mutable rewards/claim counts can move between pages; suppress repeat cards.
   const uniqueItems = [...new Map(items.map((b) => [`${b.chainId}:${b.id}`, b])).values()];
+  // Hidden gems is a preset. Leaving it restores the filters it temporarily replaced.
+  const beforeGems = useRef<Pick<Filters, 'status' | 'sort' | 'claims' | 'minReward'> | null>(null);
+  const open = filters.status === 'open';
+  const gems = open && filters.sort === 'oldest' && filters.minReward === 5 && filters.claims === 'zero';
+  const highest = open && filters.sort === 'highest';
+  const unclaimed = open && filters.claims === 'zero' && !gems;
+  const shortcutClass = (pressed: boolean) =>
+    `${pillClass} max-md:!h-10 max-md:!px-1 max-md:!text-[11px] md:!h-8 md:!text-xs ${pressed ? '!bg-poidhRed !border-transparent text-white' : ''}`;
+  useEffect(() => {
+    if (!gems) beforeGems.current = null;
+  }, [gems]);
+  const toggleShortcut = (key: 'highest' | 'zero' | 'gems') => {
+    const { status, sort, claims, minReward } = filters;
+    const restored = beforeGems.current ?? {
+      status: DEFAULTS.status, sort: DEFAULTS.sort, claims: DEFAULTS.claims, minReward: DEFAULTS.minReward,
+    };
+    const base = gems ? { ...filters, ...restored } : filters;
+    if (key === 'gems') {
+      if (!gems) beforeGems.current = { status, sort, claims, minReward };
+      setFilters(gems ? base : { ...filters, status: 'open', sort: 'oldest', minReward: 5, claims: 'zero' });
+    } else if (key === 'highest') {
+      setFilters({ ...base, status: 'open', sort: highest ? DEFAULTS.sort : 'highest' });
+    } else {
+      setFilters({ ...base, status: 'open', claims: unclaimed ? DEFAULTS.claims : 'zero' });
+    }
+  };
   const reset = () => { setFilters(DEFAULTS); setSearch(''); setKeyword(''); };
   const openFilters = () => { setDraft({ ...filters }); setFilterOpen(true); };
   const applyFilters = () => { setFilters({ ...draft, album: draft.album.trim() }); setFilterOpen(false); };
@@ -154,7 +180,7 @@ export default function Explore() {
   return (
     <div>
       <div className={`flex flex-col gap-2 px-4 sm:px-10 border-b border-white items-center justify-center ${display === 'bounties' ? 'pt-5 pb-4 md:pt-12 md:pb-8' : 'pt-12 pb-8'}`}>
-        <h2 className={`text-center font-mono ${display === 'bounties' ? 'mb-2 max-md:!text-lg md:mb-10' : 'mb-10'}`}>explore {display} on poidh 🔎</h2>
+        <h1 className={`h2 text-center font-mono ${display === 'bounties' ? 'mb-2 max-md:!text-lg md:mb-10' : 'mb-10'}`}>explore {display} on poidh <span aria-hidden='true'>🔎</span></h1>
         <form className={`relative w-full md:w-[50%] ${display === 'bounties' ? 'mb-1 md:mb-5' : 'mb-5'}`} onSubmit={(e) => { e.preventDefault(); setKeyword(search.trim()); }}>
           <input type='text' value={search} onChange={(e) => setSearch(e.target.value)} className='w-full h-11 pl-5 pr-12 rounded-full bg-transparent border border-white placeholder:text-slate-200 shadow-sm' placeholder='search by keyword' aria-label='search by keyword' maxLength={120} />
           <button type='submit' className='absolute right-1 top-1/2 -translate-y-1/2 h-8 w-8 bg-poidhRed rounded-full flex items-center justify-center border border-[#E6EEF3] shadow-sm' aria-label='search'><MagnifyingGlassIcon size={16} /></button>
@@ -180,9 +206,9 @@ export default function Explore() {
             <button type='button' onClick={openFilters} className={`${pillClass} flex items-center gap-2 !px-3`}><svg aria-hidden='true' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round'><path d='M4 7h16M4 17h16' /><circle cx='9' cy='7' r='2' fill='currentColor' /><circle cx='15' cy='17' r='2' fill='currentColor' /></svg>filters{activeCount ? ` (${activeCount})` : ''}</button>
           </div>
           <div className='grid grid-cols-3 w-full gap-1.5 text-xs md:flex md:w-auto md:flex-wrap md:justify-center md:items-center md:gap-2'>
-            <button aria-label='highest rewards' className={`${pillClass} max-md:!h-10 max-md:!px-1 max-md:!text-[11px] md:!h-8 md:!text-xs`} onClick={() => setFilters({ ...filters, status: 'open', sort: 'highest' })}>💰 <span className='md:hidden'>rewards</span><span className='hidden md:inline'>highest rewards</span></button>
-            <button aria-label='no claims yet' className={`${pillClass} max-md:!h-10 max-md:!px-1 max-md:!text-[11px] md:!h-8 md:!text-xs`} onClick={() => setFilters({ ...filters, status: 'open', claims: 'zero' })}>👀 <span className='md:hidden'>no claims</span><span className='hidden md:inline'>no claims yet</span></button>
-            <button aria-label='hidden gems' className={`${pillClass} max-md:!h-10 max-md:!px-1 max-md:!text-[11px] md:!h-8 md:!text-xs`} onClick={() => setFilters({ ...filters, status: 'open', sort: 'oldest', minReward: 5, claims: 'zero' })}>💎 <span className='md:hidden'>gems</span><span className='hidden md:inline'>hidden gems</span></button>
+            <button type='button' aria-label='highest rewards' aria-pressed={highest} className={shortcutClass(highest)} onClick={() => toggleShortcut('highest')}>💰 <span className='md:hidden'>rewards</span><span className='hidden md:inline'>highest rewards</span></button>
+            <button type='button' aria-label='no claims yet' aria-pressed={unclaimed} className={shortcutClass(unclaimed)} onClick={() => toggleShortcut('zero')}>👀 <span className='md:hidden'>no claims</span><span className='hidden md:inline'>no claims yet</span></button>
+            <button type='button' aria-label='hidden gems' aria-pressed={gems} className={shortcutClass(gems)} onClick={() => toggleShortcut('gems')}>💎 <span className='md:hidden'>gems</span><span className='hidden md:inline'>hidden gems</span></button>
             {(filters.album || filters.mode !== 'all' || activeCount > 0 || search) && <div className='col-span-3 flex flex-wrap items-center justify-center gap-2 min-w-0 md:contents'>
               {filters.album && <button className={`${pillClass} !h-8 !text-xs max-w-full truncate`} onClick={() => setFilters({ ...filters, album: '' })}>album: {filters.album} ×</button>}
               {filters.mode !== 'all' && <button className={`${pillClass} !h-8 !text-xs`} onClick={() => setFilters({ ...filters, mode: 'all' })}>{filters.mode} bounty ×</button>}

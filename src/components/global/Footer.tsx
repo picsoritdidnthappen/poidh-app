@@ -39,7 +39,11 @@ export default function Footer() {
       <div className='flex items-center gap-5 text-xs text-white/60'>
         {links.map((link, index) => (
           <div key={link.label} className='flex items-center gap-5'>
-            {link.external ? (
+            {link.href === '/skill.md' ? (
+              <a href={link.href} className='hover:text-white transition-colors'>
+                {link.label}
+              </a>
+            ) : link.external ? (
               <a
                 href={link.href}
                 target='_blank'

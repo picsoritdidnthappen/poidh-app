@@ -1,3 +1,5 @@
+import { usePathname } from 'next/navigation';
+import SmallAvatar from '@/components/global/SmallAvatar';
 import { formatWalletAddress } from '@/utils/web3';
 import Link from 'next/link';
 import { trpc } from '@/trpc/client';
@@ -21,6 +23,8 @@ export default function DisplayAddress({
   pfpSize?: number;
   linkToProfile?: boolean;
 }) {
+  const path = usePathname();
+  const useThumbnail = pfpSize <= 36 && (path === '/feed' || path === '/explore');
   const userQuery = trpc.neynar.usersData.useQuery(
     {
       addresses: [address],
@@ -121,14 +125,18 @@ export default function DisplayAddress({
             }}
             className='flex-shrink-0 relative overflow-hidden rounded-full'
           >
-            <Image
-              src={user.pfpUrl}
-              alt={user.farcasterTag ?? 'User'}
-              width={pfpSize}
-              height={pfpSize}
-              unoptimized
-              className='w-full h-full object-cover'
-            />
+            {useThumbnail ? (
+              <SmallAvatar key={user.pfpUrl} src={user.pfpUrl} size={pfpSize} address={address} />
+            ) : (
+              <Image
+                src={user.pfpUrl}
+                alt={user.farcasterTag ?? 'User'}
+                width={pfpSize}
+                height={pfpSize}
+                unoptimized
+                className='w-full h-full object-cover'
+              />
+            )}
           </div>
         ) : showFallbackPfp ? (
           <PatternAvatar seed={address} size={pfpSize} marginRight='8px' />
