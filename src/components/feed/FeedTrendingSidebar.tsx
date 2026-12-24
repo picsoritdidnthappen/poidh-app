@@ -80,8 +80,8 @@ export default function FeedTrendingSidebar() {
   if (!desktop) return null;
   const data = query.data;
   return (
-    <aside aria-label='discover poidh activity' className='hidden lg:block sticky top-4 self-start max-h-[calc(100vh-3.5rem)] overflow-y-auto overscroll-y-contain [overflow-anchor:none] py-4 font-mono min-w-0'
-      style={{ maxHeight: 'calc(100dvh - 3.5rem)' }}>
+    <aside aria-label='discover poidh activity' className='hidden lg:block sticky top-4 self-start max-h-[calc(100vh-2rem)] overflow-y-auto overscroll-contain py-4 font-mono min-w-0'
+      style={{ maxHeight: 'calc(100dvh - 2rem)' }}>
       <div className='space-y-3'>
         {!data ? (
           <Panel title='discover poidh'>
