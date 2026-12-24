@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import Link from 'next/link';
-import Image from 'next/image';
+import SmallAvatar from '@/components/global/SmallAvatar';
 import { formatEther } from 'viem';
 import PatternAvatar from '@/components/global/PatternAvatar';
 import { getChainById } from '@/utils/config';
@@ -33,12 +33,10 @@ function reward(bounty: LatestBounty) {
 }
 
 function Avatar({ user }: { user: RankedUser }) {
-  const [failedUrl, setFailedUrl] = useState<string | null>(null);
   return (
     <span className='flex h-8 w-8 shrink-0 overflow-hidden rounded-full'>
-      {user.pfpUrl && user.pfpUrl !== failedUrl ? (
-        <Image src={user.pfpUrl} alt='' width={32} height={32} unoptimized referrerPolicy='no-referrer'
-          className='h-full w-full object-cover' onError={() => setFailedUrl(user.pfpUrl)} />
+      {user.pfpUrl ? (
+        <SmallAvatar key={user.pfpUrl} src={user.pfpUrl} address={user.address} size={32} />
       ) : <PatternAvatar seed={user.address} size={32} />}
     </span>
   );
@@ -80,8 +78,8 @@ export default function FeedTrendingSidebar() {
   if (!desktop) return null;
   const data = query.data;
   return (
-    <aside aria-label='discover poidh activity' className='hidden lg:block sticky top-4 self-start max-h-[calc(100vh-2rem)] overflow-y-auto overscroll-contain py-4 font-mono min-w-0'
-      style={{ maxHeight: 'calc(100dvh - 2rem)' }}>
+    <aside aria-label='discover poidh activity' className='hidden lg:block sticky top-4 self-start max-h-[calc(100vh-3.5rem)] overflow-y-auto overscroll-y-contain [overflow-anchor:none] py-4 font-mono min-w-0'
+      style={{ maxHeight: 'calc(100dvh - 3.5rem)' }}>
       <div className='space-y-3'>
         {!data ? (
           <Panel title='discover poidh'>
