@@ -29,6 +29,7 @@ export default function Feed() {
   const [display, setDisplay] = useState<'all' | 'you'>(tabFromUrl);
   const [type, setType] = useState<FeedType>(typeFromUrl);
   const [chain, setChain] = useState<FeedChain>(chainFromUrl);
+  const [trendingOpen, setTrendingOpen] = useState(false);
   const account = useAccount();
 
   useEffect(() => {
@@ -102,6 +103,12 @@ export default function Feed() {
     const query = params.toString();
     router.push(pathname + (query ? '?' + query : '') + window.location.hash, { scroll: false });
   };
+  const selectActivity = (item: FeedType) => {
+    if (item === 'all' && type === 'all' && canLoadFeed) {
+      if (!activities.isFetching) void activities.refetch();
+      if (includeWins && !wins.isFetching) void wins.refetch();
+    } else updateFeed({ type: item });
+  };
   const handleLoadMore = async () => {
     if (!activities.hasNextPage || activities.isFetching) return;
     await activities.fetchNextPage();
@@ -112,33 +119,40 @@ export default function Feed() {
         <main className='min-w-0 w-full lg:min-h-screen lg:pb-20 lg:border-x lg:border-white/25'>
           <div className='flex flex-col items-center gap-3 px-4 pt-5 pb-4 sm:px-10 md:pt-10 md:pb-6 border-b border-white/40 font-mono'>
             <h1 className='text-center font-bold text-xl sm:text-3xl'><span aria-hidden='true'>📸</span><span className='sr-only'>poidh activity feed</span></h1>
-            <div id='feed-btn-container' className='flex rounded-full border border-white/60 p-0.5' aria-label='feed scope'>
-              {(['all', 'you'] as const).map((tab) => (
-                <button key={tab} type='button' onClick={() => updateFeed({ tab })} aria-pressed={display === tab}
-                  className={cn('h-9 px-6 rounded-full flex items-center justify-center gap-2 text-sm transition-colors', display === tab ? 'bg-poidhRed text-white' : 'hover:bg-white/10')}>
-                  {tab === 'all' ? <EarthIcon size={16} /> : <YouIcon size={16} />}{tab}
-                </button>
-              ))}
+            <div className='flex w-full max-w-xs items-center justify-between gap-2 lg:contents'>
+              <div id='feed-btn-container' className='flex rounded-full border border-white/60 p-0.5' aria-label='feed scope'>
+                {(['all', 'you'] as const).map((tab) => (
+                  <button key={tab} type='button' onClick={() => updateFeed({ tab })} aria-pressed={display === tab}
+                    className={cn('h-9 px-3 lg:px-6 rounded-full flex items-center justify-center gap-2 text-sm transition-colors', display === tab ? 'bg-poidhRed text-white' : 'hover:bg-white/10')}>
+                    {tab === 'all' ? <EarthIcon size={16} /> : <YouIcon size={16} />}{tab}
+                  </button>
+                ))}
+              </div>
+              <button type='button' aria-haspopup='dialog' aria-expanded={trendingOpen}
+                onClick={() => setTrendingOpen(true)}
+                className='h-11 shrink-0 rounded-full border border-white/60 px-3 text-xs sm:text-sm hover:bg-white/10 lg:hidden'>
+                <span aria-hidden='true'>🔥</span> trending
+              </button>
             </div>
-            <div className='w-[calc(100%+1rem)] sm:w-full max-w-[34rem] grid grid-cols-4 gap-1 sm:gap-1.5 sm:grid-cols-8' aria-label='activity type'>
+            <div className='w-[calc(100%+1rem)] sm:w-full max-w-[34rem] hidden lg:grid grid-cols-4 gap-1 sm:gap-1.5 sm:grid-cols-8' aria-label='activity type'>
               {FEED_TYPES.map((item) => (
-                <button key={item} type='button' aria-pressed={type === item} onClick={() => {
-                    if (item === 'all' && type === 'all' && canLoadFeed) {
-                      if (!activities.isFetching) void activities.refetch();
-                      if (includeWins && !wins.isFetching) void wins.refetch();
-                    } else updateFeed({ type: item });
-                  }}
+                <button key={item} type='button' aria-pressed={type === item} onClick={() => selectActivity(item)}
                   className={cn('min-w-0 h-9 rounded-full border border-white/50 px-0 sm:col-span-2 sm:px-1 text-[clamp(10px,2.85vw,12px)] tracking-tight sm:tracking-normal sm:text-sm whitespace-nowrap transition-colors hover:bg-white/10', type === item && 'bg-poidhRed !border-transparent text-white')}>
                   {feedTypeLabels[item]}
                 </button>
               ))}
             </div>
-            <div className='flex items-center justify-center gap-3 w-full max-w-xs'>
+            <div className='grid grid-cols-2 items-center gap-2 w-full max-w-xs lg:flex lg:justify-center lg:gap-3'>
+              <select value={type} onChange={(event) => selectActivity(event.target.value === 'refresh' ? 'all' : event.target.value as FeedType)} aria-label='filter by activity'
+                className='h-11 w-full min-w-0 rounded-lg border border-white/40 bg-whiteblue px-2 text-xs sm:text-sm focus:outline-none focus:border-white lg:hidden'>
+                {FEED_TYPES.map((item) => <option className='bg-[#132b47] text-white' key={item} value={item}>{feedTypeLabels[item]}</option>)}
+                {type === 'all' && canLoadFeed && <option className='bg-[#132b47] text-white' value='refresh'>↻ refresh</option>}
+              </select>
               <select value={chain} onChange={(event) => updateFeed({ chain: event.target.value as FeedChain })} aria-label='filter by chain'
-                className='h-9 min-w-0 flex-1 rounded-lg border border-white/40 bg-whiteblue px-3 text-xs sm:text-sm focus:outline-none focus:border-white'>
+                className='h-11 lg:h-9 min-w-0 flex-1 rounded-lg border border-white/40 bg-whiteblue px-2 lg:px-3 text-xs sm:text-sm focus:outline-none focus:border-white'>
                 {FEED_CHAINS.filter((id) => id !== '666666666').map((id) => <option className='bg-[#132b47] text-white' key={id} value={id}>{feedChainLabels[id]}</option>)}
               </select>
-              {(type !== 'all' || chain !== 'all') && <button type='button' className='text-xs underline underline-offset-4 shrink-0' onClick={() => updateFeed({ type: 'all', chain: 'all' })}>reset</button>}
+              {(type !== 'all' || chain !== 'all') && <button type='button' className='col-span-2 justify-self-center text-xs underline underline-offset-4 shrink-0' onClick={() => updateFeed({ type: 'all', chain: 'all' })}>reset</button>}
             </div>
           </div>
           <div className='w-full min-w-0'>
@@ -161,7 +175,7 @@ export default function Feed() {
             )}
           </div>
         </main>
-        <FeedTrendingSidebar />
+        <FeedTrendingSidebar mobileOpen={trendingOpen} setMobileOpen={setTrendingOpen} />
       </div>
       <Navbar type='bounty' />
     </div>
