@@ -1,9 +1,9 @@
 'use client';
 
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useAccount } from 'wagmi';
 import { useConnectModal } from '@rainbow-me/rainbowkit';
-import { trpcClient } from '@/trpc/client';
+import DisplayAddress from '@/components/global/DisplayAddress';
 import { useTheme } from '@/context/ThemeContext';
 
 export default function NftsPage() {
@@ -13,10 +13,11 @@ export default function NftsPage() {
   const connect = useRef(openConnectModal);
   const host = useRef(null);
   const client = useRef(null);
+  const [profiles, setProfiles] = useState([]);
 
   useEffect(() => { connect.current = openConnectModal; }, [openConnectModal]);
   useEffect(() => {
-    const market = mountMarket(host.current, () => connect.current?.());
+    const market = mountMarket(host.current, () => connect.current?.(), setProfiles);
     client.current = market;
     return () => { market.dispose(); client.current = null; };
   }, []);
@@ -37,8 +38,22 @@ export default function NftsPage() {
     <main className="max-w-7xl mx-auto min-h-screen px-3 sm:px-8 pt-8 pb-24 font-mono text-white">
       <h1 className="text-3xl font-bold mb-2">NFT marketplace</h1>
       <p className="text-sm mb-1">Trade winning v3 claims on Ethereum, Base and Arbitrum.</p>
-      <p className="text-sm text-white/80 mb-6">v1 and v2 NFTs coming soon.</p>
-      <div ref={host} data-theme={theme} />
+      <p className="text-sm text-white/80 mb-6">v1 and reissued v2 NFTs coming soon.</p>
+      <div ref={host} data-theme={theme}>
+        {/* Light DOM keeps the app's Tailwind styles and tRPC context available. */}
+        {profiles.map(({ slot, address }) => (
+          <span key={slot} slot={slot} className="inline-flex items-center min-w-0 max-w-full">
+            <DisplayAddress
+              address={address}
+              pfpSize={20}
+              showPfpIfExists
+              showFallbackPfp
+              showLoadingSkeleton
+              linkToProfile={false}
+            />
+          </span>
+        ))}
+      </div>
     </main>
   );
 }
@@ -67,7 +82,7 @@ LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 */
-function mountMarket(host, connectWallet) {
+function mountMarket(host, connectWallet, setProfiles) {
   // Isolate the vendored selectors from poidh's layout, wallet dialogs and navigation.
   const root = host.shadowRoot || host.attachShadow({mode:"open"});
   const shell = document.createElement("div");
@@ -259,21 +274,20 @@ footer .links{flex-wrap:wrap;justify-content:center}
 .card .people{margin:10px 5px 0;border-top:1px solid var(--line);padding-top:9px}
 .person{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 8px;min-width:0}
 .person-label{color:var(--mute)}
-.profile{display:flex;flex-wrap:wrap;gap:1px 7px;align-items:baseline;min-width:0;max-width:100%;text-decoration:none;color:var(--chip-ink)}
+.profile{display:inline-flex;min-height:20px;min-width:0;max-width:100%;align-items:center;text-decoration:none;color:var(--chip-ink)}
 .profile:hover,.profile:focus-visible{text-decoration:underline}
-.profile bdi{font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
-.profile .wallet{font-size:11px;color:var(--fg);white-space:nowrap}
+.profile slot::slotted(span){min-width:0;max-width:100%}
 .card,.row{min-width:0;color:var(--fg)}
 .card{display:flex;flex-direction:column}
 .card>.ph,.card>.t,.card>.people,.card>.meta{align-self:stretch}
 .card>.people{flex:1;align-content:start}
 .card .person,.row .person{display:grid;grid-template-columns:minmax(0,1fr)}
-.card .profile,.row .profile{flex-direction:column;align-items:start}
+.card .profile,.row .profile{justify-self:start}
 .card .person-label,.row .person-label{font-size:11px}
 .row .t{min-width:0}
 .row .people{margin-top:5px}
 .card:focus-visible,.row:focus-visible{outline:2px solid var(--chip-ink)}
-@media(max-width:640px){.row{grid-template-columns:40px minmax(0,1fr) minmax(0,74px);gap:7px;padding:8px 2px}.row .ph{width:40px;height:40px}.row .price{font-size:12px}.card .profile .wallet{font-size:10px}}
+@media(max-width:640px){.row{grid-template-columns:40px minmax(0,1fr) minmax(0,74px);gap:7px;padding:8px 2px}.row .ph{width:40px;height:40px}.row .price{font-size:12px}}
 .line{white-space:normal}.line>span:first-child{overflow:visible}
 `;
   shell.innerHTML = `<header> <nav><button data-tab="browse" class="on">browse</button><button data-tab="yours">yours</button></nav>
@@ -909,53 +923,59 @@ function browse() {
     main);
 }
 
-// Resolve only visible profiles. One shared lookup per wallet per visit.
-const names = new Map();
-const queue = [];
-let inFlight = 0;
-function drainNames() {
-  while (!signal.aborted && inFlight < 6 && queue.length) {
-    const {address, resolve} = queue.shift();
-    inFlight++;
-    Promise.resolve().then(() => trpcClient.users.fetchByAddress.query({address}))
-      .then(user => {
-        if (user?.address?.toLowerCase() !== address) return "";
-        return user.gwei || user.wei || user.ens ||
-          (user.farcasterTag ? "@" + user.farcasterTag.replace(/^@/, "") : user.degenName || "");
-      }).catch(() => "").then(resolve).finally(() => { inFlight--; drainNames(); });
-  }
+// Named slots let React own each identity while Proofmart owns the card.
+let nextProfile = 0;
+const mountedProfiles = new Map();
+function syncProfiles() {
+  if (!signal.aborted) setProfiles(Array.from(mountedProfiles.values()));
 }
-function fillProfile(link) {
-  const address = link.dataset.address;
-  if (!names.has(address)) {
-    names.set(address, new Promise(resolve => queue.push({address, resolve})));
-    drainNames();
-  }
-  names.get(address).then(name => {
-    if (!name || signal.aborted) return;
-    link.prepend(h("bdi", {}, name));
-    link.title = name + " · " + address;
-  });
+function showProfile(link) {
+  mountedProfiles.set(link, {slot: link.firstElementChild.name, address: link.dataset.address});
 }
 const profileObserver = window.IntersectionObserver && new IntersectionObserver(entries => {
-  for (const entry of entries) if (entry.isIntersecting) {
-    profileObserver.unobserve(entry.target);
-    fillProfile(entry.target);
+  if (signal.aborted) return;
+  for (const {target, isIntersecting} of entries) {
+    if (isIntersecting && shell.contains(target)) showProfile(target);
+    else mountedProfiles.delete(target);
   }
-}, {rootMargin:"180px"});
+  syncProfiles();
+}, {rootMargin:"240px"});
+
+// Reuse cached cards safely when changing filters, layout, or seller.
+function visitProfiles(node, callback) {
+  if (node.nodeType !== 1) return;
+  if (node.matches(".profile")) callback(node);
+  node.querySelectorAll(".profile").forEach(callback);
+}
+const profileChanges = new MutationObserver(records => {
+  let changed = false;
+  for (const record of records) {
+    record.removedNodes.forEach(node => visitProfiles(node, link => {
+      if (shell.contains(link)) return;
+      profileObserver?.unobserve(link);
+      if (mountedProfiles.delete(link)) changed = true;
+    }));
+    record.addedNodes.forEach(node => visitProfiles(node, link => {
+      if (!shell.contains(link)) return;
+      if (profileObserver) profileObserver.observe(link);
+      else { showProfile(link); changed = true; }
+    }));
+  }
+  if (changed) syncProfiles();
+});
+profileChanges.observe(shell, {childList:true, subtree:true});
+function profileLink(address) {
+  return h("a", {class:"profile", href:"/account/" + address,
+    "data-address":address, target:"_blank", rel:"noopener", onclick:e=>e.stopPropagation()},
+    h("slot", {name:"poidh-profile-" + (++nextProfile)}));
+}
 function person(label, address) {
   const row = h("div", {class:"person"}, h("span", {class:"person-label"}, label));
   if (!/^0x[0-9a-f]{40}$/i.test(address) || /^0x0{40}$/i.test(address)) {
     row.append("unavailable");
     return row;
   }
-  address = address.toLowerCase();
-  const link = h("a", {class:"profile", href:"/account/" + address, title:address,
-    "data-address":address, target:"_blank", rel:"noopener", onclick:e=>e.stopPropagation()},
-    h("span", {class:"wallet"}, short(address)));
-  row.append(link);
-  if (profileObserver) profileObserver.observe(link);
-  else fillProfile(link);
+  row.append(profileLink(address.toLowerCase()));
   return row;
 }
 function people(i) {
@@ -1036,7 +1056,7 @@ function detail(i, inPanel) {
       split(i.price, royalty, mineL), status)];
 }
 // The bounty behind the photo: what was asked (a quote bar) and the claim that won it (hooked under it, with a ✓).
-// People show as a colour dot made from their address, linking to their poidh profile.
+// Bounty story and winning claim.
 const DAY = new Intl.DateTimeFormat("en-GB", {day: "numeric", month: "short", year: "numeric", timeZone: "UTC"});
 async function loreOf(i) {
   if (i.lore) return i.lore;
@@ -1047,11 +1067,8 @@ async function loreOf(i) {
   try { L.issuer = addr(bounty, 1); L.ask = str(bounty, 96); } catch {}
   return (i.lore = L);
 }
-function dot(a) {
-  if (!a || /^0x0{40}$/.test(a)) return null;
-  const x = a.slice(2), el = h("a", {class: "av", href: "https://poidh.xyz/account/" + a, target: "_blank", rel: "noopener", title: short(a) + " · open on poidh", "aria-label": short(a) + " on poidh"});
-  el.style.background = `conic-gradient(from ${parseInt(x.slice(0, 2), 16)}deg,#${x.slice(2, 8)},#${x.slice(8, 14)},#${x.slice(14, 20)},#${x.slice(2, 8)})`;
-  return el;
+function storyProfile(a) {
+  return /^0x[0-9a-f]{40}$/i.test(a) && !/^0x0{40}$/.test(a) ? profileLink(a) : null;
 }
 function lore(i) {
   if (!i.title || i.bountyId == null) return null;
@@ -1066,8 +1083,8 @@ function lore(i) {
     when.textContent = L.at ? "claimed " + DAY.format(new Date(L.at * 1000)) : i.date ? "posted " + DAY.format(new Date(Number(i.date) * 1000)) : "";
     const thumb = media(i.image, i.claim);
     body.replaceChildren(
-      L.ask ? h("div", {class: "ask"}, h("p", {}, dot(L.issuer), L.ask), i.url ? h("a", {class: "more", href: i.url, target: "_blank", rel: "noopener"}, "read on poidh ↗") : null) : null,
-      h("div", {class: "ans"}, h("span", {class: "hook"}), h("span", {class: "th"}, thumb, h("i", {"aria-label": "winning claim"}, "✓")), h("span", {}, dot(L.claimer), L.claim || i.claim)));
+      L.ask ? h("div", {class: "ask"}, h("p", {}, storyProfile(L.issuer), " ", L.ask), i.url ? h("a", {class: "more", href: i.url, target: "_blank", rel: "noopener"}, "read on poidh ↗") : null) : null,
+      h("div", {class: "ans"}, h("span", {class: "hook"}), h("span", {class: "th"}, thumb, h("i", {"aria-label": "winning claim"}, "✓")), h("span", {}, storyProfile(L.claimer), " ", L.claim || i.claim)));
   }).catch(() => { when.textContent = ""; body.replaceChildren(h("p", {class: "note err"}, "could not load the story; try again later")); });
   return box;
 }
@@ -1307,14 +1324,19 @@ function sellerView() {
   const a = S.seller, listed = S.items.filter((i) => i.seller === a).sort(newest);
   const chains = [...new Set(listed.map((i) => i.chain))].sort();
   const out = (href, text) => h("a", {href, target: "_blank", rel: "noopener"}, text + " ↗");
-  const name = h("button", {class: "addr", title: "copy " + a, onclick: () => navigator.clipboard?.writeText(a).then(() => { name.textContent = "copied"; setTimeout(() => (name.textContent = short(a)), 1000); }, () => {})}, short(a));
+  const name = profileLink(a);
+  const copyWallet = h("button", {class:"linkish", onclick:() =>
+    navigator.clipboard?.writeText(a).then(() => {
+      copyWallet.textContent = "copied";
+      setTimeout(() => { copyWallet.textContent = "copy address"; }, 1000);
+    }, () => {})}, "copy address");
   const stat = (k, v) => h("div", {class: "orow"}, h("span", {}, k), h("span", {class: "mono"}, v));
   const floor = listed.reduce((m, i) => (m == null || i.price < m ? i.price : m), null);
   const list = listed.length ? h("div", {class: "grid"}, listed.map((i) => (i.card ||= card(i)))) : h("p", {class: "empty"}, S.loaded < 3 ? "loading…" : "nothing for sale");
   return h("main", {},
     h("div", {class: "yhead shead"},
       h("div", {}, h("a", {href: "./", class: "back", onclick: (e) => { e.preventDefault(); goBrowse(); }}, "← browse"),
-        h("div", {class: "sname"}, h("h1", {}, name), h("span", {class: "slinks"}, (chains.length ? chains : [8453]).map((id) => out(`${SCAN[id]}/address/${a}`, SCAN[id].split("//")[1].split(".")[0])), out(`https://poidh.xyz/account/${a}`, "poidh")))),
+        h("div", {class: "sname"}, h("h1", {}, name), h("span", {class: "slinks"}, (chains.length ? chains : [8453]).map((id) => out(`${SCAN[id]}/address/${a}`, SCAN[id].split("//")[1].split(".")[0])), copyWallet))),
       h("div", {class: "owedbar"}, h("div", {class: "ohead"}, h("b", {}, "seller stats")),
         stat("listed now", String(listed.length)), stat("floor", floor == null ? "–" : xi(floor)))),
     list);
@@ -1495,7 +1517,8 @@ return {
   dispose() {
     lifetime.abort();
     profileObserver?.disconnect();
-    queue.length = 0;
+    profileChanges.disconnect();
+    mountedProfiles.clear();
     epoch++; loads++; S.account = S.wallet = null;
     resize?.disconnect();
     images.forEach(observer => observer.disconnect());
