@@ -3,7 +3,8 @@
 import Link from 'next/link';
 import { formatEther } from 'viem';
 
-import { formatSortAmount, stripMarkdown } from '@/utils/utils';
+import { trpc } from '@/trpc/client';
+import { formatAmount, formatSortAmount, stripMarkdown } from '@/utils/utils';
 import DynamicChainIcon from '@/components/global/DynamicChainIcon';
 import DisplayAddress from '@/components/global/DisplayAddress';
 import { getChainById } from '@/utils/config';
@@ -34,12 +35,35 @@ export default function BountyItem({
 
   const amount = formatEther(BigInt(bounty.amount)).toString();
 
-  const rewardDisplay = formatSortAmount({
-    amount,
-    usdAmount: bounty.amountSort,
-    currency: chain.currency,
-    precision: 5,
-  });
+  // Share the bounty page's cached ETH quote across cards. The indexed
+  // amountSort is a sorting snapshot and can be stale for active rewards.
+  const { data: ethPrice } = trpc.web3.fetchPrice.useQuery(
+    { currency: 'eth' },
+    {
+      enabled: chain.currency === 'eth',
+      staleTime: 60_000,
+      refetchOnWindowFocus: false,
+    }
+  );
+  const hasQuote = typeof ethPrice === 'number' && Number.isFinite(ethPrice) && ethPrice > 0;
+  const formatted = chain.currency === 'eth'
+    ? formatAmount({
+        amount,
+        currency: chain.currency,
+        price: String(hasQuote ? ethPrice : 0),
+        precision: 5,
+      })
+    : formatSortAmount({
+        amount,
+        usdAmount: bounty.amountSort,
+        currency: chain.currency,
+        precision: 5,
+      });
+
+  const rewardDisplay = chain.currency === 'eth' && !hasQuote
+    ? formatted.split(' (')[0]
+    : formatted;
+
   const getStatusEmoji = () => {
     if (bounty.isCanceled) return '❌';
     if (bounty.inProgress === false) return '✅';
@@ -92,14 +116,16 @@ export default function BountyItem({
           )}
           {/* Description takes the remaining available space */}
           <div
-            className='mt-3 flex-1 min-h-0 w-full overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y pr-2'
-            style={{
+            className={`mt-3 flex-1 min-h-0 w-full pr-2 ${showExploreDetails
+              ? 'overflow-hidden'
+              : 'overflow-y-auto overflow-x-hidden overscroll-y-contain touch-pan-y'}`}
+            style={showExploreDetails ? undefined : {
               scrollbarWidth: 'thin',
               scrollbarColor: 'rgba(255, 255, 255, 0.22) transparent',
               WebkitOverflowScrolling: 'touch',
             }}
           >
-            <p className='normal-case whitespace-pre-line text-left leading-6 opacity-90'>
+            <p className={`normal-case whitespace-pre-line text-left leading-6 opacity-90 ${showExploreDetails ? 'line-clamp-3 break-words' : ''}`}>
               {stripMarkdown(bounty.description)}
             </p>
           </div>
