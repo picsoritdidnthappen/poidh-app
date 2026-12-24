@@ -516,7 +516,11 @@ async function describe(id, rows, pre) { // pre: row => [tokenURI, claim, bounty
     }
     if (c.v !== "v2") {
       const claim = data[j++];
-      if (claim) { n.claim = str(claim, 128); n.bountyId = word(claim, 2); }
+      if (claim) {
+        n.mintedBy = addr(claim, 1); // V3 claims(tokenId).issuer is the claim submitter.
+        n.claim = str(claim, 128);
+        n.bountyId = word(claim, 2);
+      }
     }
     if (n.bountyId != null) {
       const k = c.core + n.bountyId;
@@ -539,7 +543,6 @@ async function describe(id, rows, pre) { // pre: row => [tokenURI, claim, bounty
   info.forEach((n, i) => {
     const row = nfts[i], c = cols[row.collection], b = bounties.get(c.core + n.bountyId);
     if (!b) return;
-    n.issuer = addr(b, 1); // V3 bounties(id) returns the original issuer in word 1.
     n.title = str(b, 64); n.amount = word(b, 4); n.date = word(b, 6);
     const page = c.page;
     if (page != null) n.url = `https://poidh.xyz/${SLUG[id]}/bounty/${n.bountyId + BigInt(page)}`;
@@ -857,7 +860,7 @@ function matches(i, q) {
   if (!q) return true;
   const n = q.replace(/^#/, "");
   if (/^\d+$/.test(n) && (String(i.tokenId) === n || bountyNo(i) === n)) return true;
-  if (/^0x[0-9a-f]{2,}$/.test(q) && (i.seller?.startsWith(q) || i.issuer?.startsWith(q) || i.id?.startsWith(q))) return true;
+  if (/^0x[0-9a-f]{2,}$/.test(q) && (i.seller?.startsWith(q) || i.mintedBy?.startsWith(q) || i.id?.startsWith(q))) return true;
   return `${i.title} ${i.claim}`.toLowerCase().includes(q);
 }
 const visible = (items = S.items) => items.filter((i) => (S.net === "all" || i.chain == S.net) && matches(i, S.q.trim().toLowerCase())).sort(SORTS[S.sort][1]);
@@ -979,7 +982,7 @@ function person(label, address) {
   return row;
 }
 function people(i) {
-  return h("div", {class:"people"}, person("bounty issuer", i.issuer), person("listed by", i.seller));
+  return h("div", {class:"people"}, person("minted by", i.mintedBy), person("listed by", i.seller));
 }
 function activate(e) {
   if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
