@@ -24,14 +24,19 @@ export default function Feed() {
   const pathname = usePathname();
   const searchParams = useSearchParams();
   const tabFromUrl = searchParams.get('tab') === 'you' ? 'you' : 'all';
+  const typeFromUrl = FEED_TYPES.find(item => item === searchParams.get('type')) ?? 'all';
+  const chainFromUrl = FEED_CHAINS.find(id => id !== '666666666' && id === searchParams.get('chain')) ?? 'all';
   const [display, setDisplay] = useState<'all' | 'you'>(tabFromUrl);
-  const [filter, setFilter] = useState<FeedType>('all');
-  const [chain, setChain] = useState<FeedChain>('all');
+  const [type, setType] = useState<FeedType>(typeFromUrl);
+  const [chain, setChain] = useState<FeedChain>(chainFromUrl);
   const account = useAccount();
 
-  useEffect(() => { setDisplay(tabFromUrl); }, [tabFromUrl]);
+  useEffect(() => {
+    setDisplay(tabFromUrl);
+    setType(typeFromUrl);
+    setChain(chainFromUrl);
+  }, [tabFromUrl, typeFromUrl, chainFromUrl]);
   const isYouFeed = display === 'you';
-  const type = filter;
   const canLoadFeed = !isYouFeed || !!account.address;
   const address = isYouFeed ? account.address : undefined;
   const wantsActivities = type !== 'drafts';
@@ -83,13 +88,19 @@ export default function Feed() {
     window.dispatchEvent(new Event('poidh-you-feed-seen'));
   }, [isYouFeed, account.address, type, chain, latestNotifiableActivity.data]);
 
-  const handleDisplayChange = (nextDisplay: 'all' | 'you') => {
-    setDisplay(nextDisplay);
+  const updateFeed = (changes: { tab?: 'all' | 'you'; type?: FeedType; chain?: FeedChain }) => {
+    const next = { tab: display, type, chain, ...changes };
+    if (display === next.tab && type === next.type && chain === next.chain) return;
+    setDisplay(next.tab);
+    setType(next.type);
+    setChain(next.chain);
     const params = new URLSearchParams(searchParams.toString());
-    if (nextDisplay === 'you') params.set('tab', 'you');
-    else params.delete('tab');
+    for (const [key, value] of Object.entries(next)) {
+      if (value === 'all') params.delete(key);
+      else params.set(key, value);
+    }
     const query = params.toString();
-    router.replace(query ? `${pathname}?${query}` : pathname, { scroll: false });
+    router.push(pathname + (query ? '?' + query : '') + window.location.hash, { scroll: false });
   };
   const handleLoadMore = async () => {
     if (!activities.hasNextPage || activities.isFetching) return;
@@ -100,10 +111,10 @@ export default function Feed() {
       <div className='mx-auto w-full lg:grid lg:grid-cols-[minmax(0,91fr)_minmax(320px,40fr)] lg:items-start lg:gap-6 lg:px-20'>
         <main className='min-w-0 w-full lg:min-h-screen lg:pb-20 lg:border-x lg:border-white/25'>
           <div className='flex flex-col items-center gap-3 px-4 pt-5 pb-4 sm:px-10 md:pt-10 md:pb-6 border-b border-white/40 font-mono'>
-            <h1 className='text-center font-bold text-xl sm:text-3xl' aria-label='feed'>📸</h1>
+            <h1 className='text-center font-bold text-xl sm:text-3xl'><span aria-hidden='true'>📸</span><span className='sr-only'>poidh activity feed</span></h1>
             <div id='feed-btn-container' className='flex rounded-full border border-white/60 p-0.5' aria-label='feed scope'>
               {(['all', 'you'] as const).map((tab) => (
-                <button key={tab} type='button' onClick={() => handleDisplayChange(tab)} aria-pressed={display === tab}
+                <button key={tab} type='button' onClick={() => updateFeed({ tab })} aria-pressed={display === tab}
                   className={cn('h-9 px-6 rounded-full flex items-center justify-center gap-2 text-sm transition-colors', display === tab ? 'bg-poidhRed text-white' : 'hover:bg-white/10')}>
                   {tab === 'all' ? <EarthIcon size={16} /> : <YouIcon size={16} />}{tab}
                 </button>
@@ -115,7 +126,7 @@ export default function Feed() {
                     if (item === 'all' && type === 'all' && canLoadFeed) {
                       if (!activities.isFetching) void activities.refetch();
                       if (includeWins && !wins.isFetching) void wins.refetch();
-                    } else setFilter(item);
+                    } else updateFeed({ type: item });
                   }}
                   className={cn('min-w-0 h-9 rounded-full border border-white/50 px-0 sm:col-span-2 sm:px-1 text-[clamp(10px,2.85vw,12px)] tracking-tight sm:tracking-normal sm:text-sm whitespace-nowrap transition-colors hover:bg-white/10', type === item && 'bg-poidhRed !border-transparent text-white')}>
                   {feedTypeLabels[item]}
@@ -123,11 +134,11 @@ export default function Feed() {
               ))}
             </div>
             <div className='flex items-center justify-center gap-3 w-full max-w-xs'>
-              <select value={chain} onChange={(event) => setChain(event.target.value as FeedChain)} aria-label='filter by chain'
+              <select value={chain} onChange={(event) => updateFeed({ chain: event.target.value as FeedChain })} aria-label='filter by chain'
                 className='h-9 min-w-0 flex-1 rounded-lg border border-white/40 bg-whiteblue px-3 text-xs sm:text-sm focus:outline-none focus:border-white'>
                 {FEED_CHAINS.filter((id) => id !== '666666666').map((id) => <option className='bg-[#132b47] text-white' key={id} value={id}>{feedChainLabels[id]}</option>)}
               </select>
-              {(type !== 'all' || chain !== 'all') && <button type='button' className='text-xs underline underline-offset-4 shrink-0' onClick={() => { setFilter('all'); setChain('all'); }}>reset</button>}
+              {(type !== 'all' || chain !== 'all') && <button type='button' className='text-xs underline underline-offset-4 shrink-0' onClick={() => updateFeed({ type: 'all', chain: 'all' })}>reset</button>}
             </div>
           </div>
           <div className='w-full min-w-0'>
