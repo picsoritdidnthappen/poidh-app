@@ -3,6 +3,7 @@
 import { useEffect, useRef } from 'react';
 import { useAccount } from 'wagmi';
 import { useConnectModal } from '@rainbow-me/rainbowkit';
+import { trpcClient } from '@/trpc/client';
 import { useTheme } from '@/context/ThemeContext';
 
 export default function NftsPage() {
@@ -189,7 +190,7 @@ main{padding:0 40px 80px}
 .lp .tile.on::before{content:"✓";position:absolute;top:5px;right:5px;width:18px;height:18px;border-radius:50%;background:var(--fg);color:var(--bg);font:600 11px/18px var(--sans);text-align:center;z-index:1}
 .lp .dock{flex:1 0 auto;display:flex;flex-direction:column;justify-content:center;gap:16px;padding:8px 22px 24px}.lp .dock>*{flex:none;margin:0}.lp .dock .hint{text-align:center;font:13px var(--sans);color:var(--mute)}
 .lp .qrow{display:flex;align-items:center;gap:12px}.lp .qrow .ph{width:48px;height:48px;border-radius:10px;flex:none}.lp .qrow .nm{flex:1;min-width:0}.lp .qrow b{display:block;font:500 13px var(--mono);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.lp .qrow small{font:11.5px var(--sans);color:var(--mute)}
-.lp .px{flex:none;display:flex;align-items:center;width:132px;height:52px;padding:0 16px;border-radius:13px;background:var(--tint);cursor:text}.lp .px i{font:300 24px/1 var(--sans);font-style:normal;color:var(--mute);padding-right:8px}.lp .px input{flex:1;min-width:0;width:100%;border:0;background:none;outline:none;padding:0;text-align:right;font:500 24px/1 var(--mono);letter-spacing:-.02em;color:var(--fg)}.lp .px:focus-within{box-shadow:0 0 0 2px var(--strong)}
+.lp .px{flex:none;display:flex;align-items:center;width:132px;height:52px;padding:0 16px;border-radius:13px;background:var(--tint);cursor:text}.lp .px .eth-input{font:300 24px/1 var(--sans);font-style:normal;color:var(--mute);padding-right:8px}.lp .px input{flex:1;min-width:0;width:100%;border:0;background:none;outline:none;padding:0;text-align:right;font:500 24px/1 var(--mono);letter-spacing:-.02em;color:var(--fg)}.lp .px:focus-within{box-shadow:0 0 0 2px var(--strong)}
 .lp .you{min-height:18px}.lp .you .split>summary{display:flex;justify-content:flex-end;align-items:center;gap:4px}.lp .you .split b{font:500 12px var(--mono);color:var(--fg)}.lp .you .note{text-align:right;margin:0}
 .lp .go{width:100%;height:48px;border:0;border-radius:13px;background:var(--fg);color:var(--bg);font:500 15px var(--sans);cursor:pointer;transition:opacity .15s}.lp .go:disabled{opacity:.35;cursor:default}
 .lp .qst{text-align:center;font:12px var(--sans);color:var(--mute);min-height:1.3em}.lp .qst.err{color:var(--acc-ink)}
@@ -253,6 +254,26 @@ header{position:static;border-radius:18px 18px 0 0;flex-wrap:wrap}
 footer{border-radius:0 0 18px 18px;margin-top:20px;padding:16px;justify-content:center}
 footer .links{flex-wrap:wrap;justify-content:center}
 .scrim{z-index:1100}.panel{z-index:1101;overscroll-behavior:contain}.zoom{z-index:1102}
+.market span.eth-sign,.market .px .eth-sign{color:inherit;font-size:inherit;font-family:Arial,"Helvetica Neue",sans-serif;font-weight:500;font-style:normal;font-synthesis:none;letter-spacing:0}
+.people{display:grid;gap:6px;min-width:0;font:12px/1.35 var(--mono);margin:10px 0 0}
+.card .people{margin:10px 5px 0;border-top:1px solid var(--line);padding-top:9px}
+.person{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:2px 8px;min-width:0}
+.person-label{color:var(--mute)}
+.profile{display:flex;flex-wrap:wrap;gap:1px 7px;align-items:baseline;min-width:0;max-width:100%;text-decoration:none;color:var(--chip-ink)}
+.profile:hover,.profile:focus-visible{text-decoration:underline}
+.profile bdi{font-weight:500;overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+.profile .wallet{font-size:11px;color:var(--fg);white-space:nowrap}
+.card,.row{min-width:0;color:var(--fg)}
+.card{display:flex;flex-direction:column}
+.card>.ph,.card>.t,.card>.people,.card>.meta{align-self:stretch}
+.card>.people{flex:1;align-content:start}
+.card .person,.row .person{display:grid;grid-template-columns:minmax(0,1fr)}
+.card .profile,.row .profile{flex-direction:column;align-items:start}
+.card .person-label,.row .person-label{font-size:11px}
+.row .t{min-width:0}
+.row .people{margin-top:5px}
+.card:focus-visible,.row:focus-visible{outline:2px solid var(--chip-ink)}
+@media(max-width:640px){.row{grid-template-columns:40px minmax(0,1fr) minmax(0,74px);gap:7px;padding:8px 2px}.row .ph{width:40px;height:40px}.row .price{font-size:12px}.card .profile .wallet{font-size:10px}}
 .line{white-space:normal}.line>span:first-child{overflow:visible}
 `;
   shell.innerHTML = `<header> <nav><button data-tab="browse" class="on">browse</button><button data-tab="yours">yours</button></nav>
@@ -334,7 +355,21 @@ function h(tag, props, ...kids) {
     else if (k.startsWith("on")) el.addEventListener(k.slice(2), v);
     else if (v !== false && v != null) el.setAttribute(k, v === true ? "" : v);
   }
-  for (const kid of kids.flat()) if (kid != null && kid !== false) el.append(kid.nodeType ? kid : String(kid));
+  for (const kid of kids.flat()) {
+    if (kid == null || kid === false) continue;
+    if (typeof kid === "string" && kid.includes("Ξ")) {
+      const parts = kid.split("Ξ");
+      parts.forEach((part, idx) => {
+        if (idx) {
+          const sign = document.createElement("span");
+          sign.className = "eth-sign";
+          sign.textContent = "Ξ";
+          el.append(sign);
+        }
+        el.append(part);
+      });
+    } else el.append(kid.nodeType ? kid : String(kid));
+  }
   return el;
 }
 const $ = (id) => root.getElementById(id);
@@ -490,6 +525,7 @@ async function describe(id, rows, pre) { // pre: row => [tokenURI, claim, bounty
   info.forEach((n, i) => {
     const row = nfts[i], c = cols[row.collection], b = bounties.get(c.core + n.bountyId);
     if (!b) return;
+    n.issuer = addr(b, 1); // V3 bounties(id) returns the original issuer in word 1.
     n.title = str(b, 64); n.amount = word(b, 4); n.date = word(b, 6);
     const page = c.page;
     if (page != null) n.url = `https://poidh.xyz/${SLUG[id]}/bounty/${n.bountyId + BigInt(page)}`;
@@ -575,7 +611,7 @@ async function loadAll() {
 
 // ---------- media ----------
 // A token link may be the image or a metadata file naming it. IPFS goes through known gateways;
-// any other host is fetched only on a tap, then shown from a blob.
+// Render external HTTPS images directly so hosts need not support CORS.
 const ipfs = (u) => /^(?:ipfs:\/\/(?:ipfs\/)?|https:\/\/[^/]+\/ipfs\/)([a-zA-Z0-9]{46,}(?:\/[^?#]*)?)/.exec(u || "")?.[1];
 const resolved = new Map();
 function imageOf(uri) {
@@ -604,13 +640,23 @@ function media(src = "", alt, full) {
       box.replaceChildren(el);
       if (!el.complete) { box.classList.add("sk"); el.onload = () => { box.classList.remove("sk"); soften(el, 360); }; }
     } else if (/^https:\/\/[^\s/]+/.test(img)) {
-      const host = cut(new URL(img).host, 24);
-      box.replaceChildren(!full ? "image on " + host : h("button", {class: "btn", onclick: (e) => { // other hosts only on a tap: they learn the viewer's address
-        e.stopPropagation();
-        const el = h("img", {alt, referrerpolicy: "no-referrer", src: img});
-        el.onerror = () => el.replaceWith("could not load");
-        box.replaceChildren(el);
-      }}, "load from " + host));
+      let url;
+      try { url = new URL(img); } catch { box.replaceChildren("no image"); return; }
+      if (url.protocol !== "https:" || url.username || url.password) {
+        box.replaceChildren("no image");
+        return;
+      }
+      const el = h("img", {
+        alt: alt || "poidh NFT",
+        loading: full ? "eager" : "lazy",
+        decoding: "async",
+        referrerpolicy: "no-referrer",
+      });
+      box.classList.add("sk");
+      el.onload = () => { box.classList.remove("sk"); soften(el, 360); };
+      el.onerror = () => { box.classList.remove("sk"); el.replaceWith("image unavailable"); };
+      box.replaceChildren(el);
+      el.src = url.href;
     } else box.replaceChildren("no image");
   });
   const path = ipfs(src);
@@ -797,7 +843,7 @@ function matches(i, q) {
   if (!q) return true;
   const n = q.replace(/^#/, "");
   if (/^\d+$/.test(n) && (String(i.tokenId) === n || bountyNo(i) === n)) return true;
-  if (/^0x[0-9a-f]{2,}$/.test(q) && (i.seller?.startsWith(q) || i.id?.startsWith(q))) return true;
+  if (/^0x[0-9a-f]{2,}$/.test(q) && (i.seller?.startsWith(q) || i.issuer?.startsWith(q) || i.id?.startsWith(q))) return true;
   return `${i.title} ${i.claim}`.toLowerCase().includes(q);
 }
 const visible = (items = S.items) => items.filter((i) => (S.net === "all" || i.chain == S.net) && matches(i, S.q.trim().toLowerCase())).sort(SORTS[S.sort][1]);
@@ -863,7 +909,65 @@ function browse() {
     main);
 }
 
-const card = (i) => h("button", {class: "card", onclick: () => openItem(i)}, media(i.image, i.claim), h("div", {class: "t"}, cut(i.title || i.claim, 90)),
+// Resolve only visible profiles. One shared lookup per wallet per visit.
+const names = new Map();
+const queue = [];
+let inFlight = 0;
+function drainNames() {
+  while (!signal.aborted && inFlight < 6 && queue.length) {
+    const {address, resolve} = queue.shift();
+    inFlight++;
+    Promise.resolve().then(() => trpcClient.users.fetchByAddress.query({address}))
+      .then(user => {
+        if (user?.address?.toLowerCase() !== address) return "";
+        return user.gwei || user.wei || user.ens ||
+          (user.farcasterTag ? "@" + user.farcasterTag.replace(/^@/, "") : user.degenName || "");
+      }).catch(() => "").then(resolve).finally(() => { inFlight--; drainNames(); });
+  }
+}
+function fillProfile(link) {
+  const address = link.dataset.address;
+  if (!names.has(address)) {
+    names.set(address, new Promise(resolve => queue.push({address, resolve})));
+    drainNames();
+  }
+  names.get(address).then(name => {
+    if (!name || signal.aborted) return;
+    link.prepend(h("bdi", {}, name));
+    link.title = name + " · " + address;
+  });
+}
+const profileObserver = window.IntersectionObserver && new IntersectionObserver(entries => {
+  for (const entry of entries) if (entry.isIntersecting) {
+    profileObserver.unobserve(entry.target);
+    fillProfile(entry.target);
+  }
+}, {rootMargin:"180px"});
+function person(label, address) {
+  const row = h("div", {class:"person"}, h("span", {class:"person-label"}, label));
+  if (!/^0x[0-9a-f]{40}$/i.test(address) || /^0x0{40}$/i.test(address)) {
+    row.append("unavailable");
+    return row;
+  }
+  address = address.toLowerCase();
+  const link = h("a", {class:"profile", href:"/account/" + address, title:address,
+    "data-address":address, target:"_blank", rel:"noopener", onclick:e=>e.stopPropagation()},
+    h("span", {class:"wallet"}, short(address)));
+  row.append(link);
+  if (profileObserver) profileObserver.observe(link);
+  else fillProfile(link);
+  return row;
+}
+function people(i) {
+  return h("div", {class:"people"}, person("bounty issuer", i.issuer), person("listed by", i.seller));
+}
+function activate(e) {
+  if (e.target === e.currentTarget && (e.key === "Enter" || e.key === " ")) {
+    e.preventDefault();
+    e.currentTarget.click();
+  }
+}
+const card = (i) => h("article", {class:"card", tabindex:0, onkeydown:activate, onclick: () => openItem(i)}, media(i.image, i.claim), h("div", {class: "t"}, cut(i.title || i.claim, 90)), people(i),
   h("div", {class: "meta"}, h("span", {class: "price"}, xi(i.price), usdNode(i.price))), h("i", {class: "corner c" + i.chain, role: "img", "aria-label": CHAINS[i.chain].name, title: CHAINS[i.chain].name}));
 function listView(items) {
   const side = h("aside", {class: "side"});
@@ -877,8 +981,8 @@ function listView(items) {
     side.replaceChildren(...detail(i));
   };
   const rows = h("div", {}, items.map((i) => {
-    const row = i.row ||= h("button", {class: "row"},
-      media(i.image, i.claim), h("div", {class: "t"}, cut(i.title || i.claim, 80), h("small", {}, tag(i))), h("span", {class: "hide tag", html: ICON[i.chain]}, CHAINS[i.chain].name), h("span", {class: "mono hide"}, "#" + i.tokenId), h("span", {class: "price"}, xi(i.price), usdNode(i.price)));
+    const row = i.row ||= h("article", {class: "row", tabindex:0, onkeydown:activate},
+      media(i.image, i.claim), h("div", {class: "t"}, cut(i.title || i.claim, 80), h("small", {}, tag(i)), people(i)), h("span", {class: "hide tag", html: ICON[i.chain]}, CHAINS[i.chain].name), h("span", {class: "mono hide"}, "#" + i.tokenId), h("span", {class: "price"}, xi(i.price), usdNode(i.price)));
     row.classList.remove("on");
     row.onclick = () => innerWidth > 900 ? show(i, row) : openItem(i);
     return row;
@@ -913,9 +1017,10 @@ function detail(i, inPanel) {
   return [
     pic,
     head(i),
+    people(i),
     lore(i),
     h("div", {class: "facts"},
-      h("div", {}, h("span", {}, "seller"), h("a", {href: "#seller/" + i.seller, title: "all listings by " + i.seller, onclick: (e) => { e.preventDefault(); openSeller(i.seller); }}, short(i.seller))),
+      h("div", {}, h("span", {}, "seller listings"), h("a", {href: "#seller/" + i.seller, title: "all listings by " + i.seller, onclick: (e) => { e.preventDefault(); openSeller(i.seller); }}, "view all ↗")),
       h("div", {}, h("span", {}, "listing"), copy(i.id)),
       i.listedAt ? h("div", {}, h("span", {}, "listed"), h("span", {}, DAY.format(new Date(i.listedAt * 1000)))) : null),
     h("div", {class: "buybox"},
@@ -1119,7 +1224,7 @@ function quickList() {
       btn.disabled = !wei; status.textContent = ""; status.className = "qst";
       if (!wei) return you.replaceChildren(input.value.trim() ? h("p", {class: "note err"}, "enter a price in eth, like 0.05") : "");
       const d = split(wei, royalty, true);
-      d.firstChild.innerHTML = `you get <b>${xi(wei - royalty)}</b> ${CHEV}`; d.open = !!open;
+      d.firstChild.replaceChildren("you get ", h("b", {}, xi(wei - royalty)), " ", h("span", {html:CHEV})); d.open = !!open;
       you.replaceChildren(d);
     }, onkeydown: (e) => e.key === "Enter" && !btn.disabled && btn.click()});
     const btn = h("button", {class: "go", disabled: true, onclick: async () => {
@@ -1132,7 +1237,7 @@ function quickList() {
       finally { delete dock.dataset.busy; }
     }}, "list for sale");
     return [h("div", {class: "qrow"}, media(n.image, n.claim), h("div", {class: "nm"}, h("b", {}, n.title || n.claim || "#" + n.tokenId), h("small", {}, CHAINS[n.chain].name + " · #" + n.tokenId)),
-      h("label", {class: "px"}, h("i", {}, "Ξ"), input)), h("p", {class:"note"}, "escrow holds your NFT until sale or cancellation. your profile and score may change while listed."), you, btn, status];
+      h("label", {class: "px"}, h("span", {class:"eth-input"}, "Ξ"), input)), h("p", {class:"note"}, "escrow holds your NFT until sale or cancellation. your profile and score may change while listed."), you, btn, status];
   }
   openPanel(h("div", {class: "top"}, h("h2", {}, "list an nft"), count,
     h("div", {class: "find"}, h("label", {class: "q", html: '<svg viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="7" cy="7" r="4.6"/><path d="m10.5 10.5 3.2 3.2"/></svg>'}, search), nets)),
@@ -1268,7 +1373,7 @@ function pill() {
     const was = b.key === "";
     b.key = key;
     if (v == null) { const k = sk(); k.style.width = w + "px"; b.replaceChildren("\u200b", k); } // the empty character gives a skeleton the text's baseline
-    else { b.textContent = v; if (was) soften(b); }
+    else { b.replaceChildren(h("span", {}, v)); if (was) soften(b); }
   });
 }
 
@@ -1389,6 +1494,8 @@ return {
   },
   dispose() {
     lifetime.abort();
+    profileObserver?.disconnect();
+    queue.length = 0;
     epoch++; loads++; S.account = S.wallet = null;
     resize?.disconnect();
     images.forEach(observer => observer.disconnect());
