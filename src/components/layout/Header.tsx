@@ -68,6 +68,9 @@ export default function Header() {
         <div className='christmas-lights' aria-hidden='true' />
         <div className='flex'>
           <button
+            type='button'
+            aria-label='Open navigation menu'
+            aria-expanded={isOpen}
             onClick={() => setIsOpen(true)}
             className='mr-2 hover:text-poidhRed'
           >
