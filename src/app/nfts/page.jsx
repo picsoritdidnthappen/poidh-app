@@ -37,7 +37,7 @@ export default function NftsPage() {
     <main className="max-w-7xl mx-auto min-h-screen px-3 sm:px-8 pt-8 pb-24 font-mono text-white">
       <h1 className="text-3xl font-bold mb-2">NFT marketplace</h1>
       <p className="text-sm mb-1">Trade winning v3 claims on Ethereum, Base and Arbitrum.</p>
-      <p className="text-sm text-white/80 mb-6">v1 and reissued v2 NFTs coming soon.</p>
+      <p className="text-sm text-white/80 mb-6">v1 and v2 NFTs coming soon.</p>
       <div ref={host} data-theme={theme} />
     </main>
   );
