@@ -12,7 +12,7 @@ import Navbar from '@/components/global/Navbar';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { FEED_TYPES, FEED_CHAINS, feedTypeLabels, feedChainLabels, type FeedType, type FeedChain } from '@/utils/feed';
 
-const mobilePill = 'flex h-11 items-center justify-center gap-2 rounded-full border border-white/50 text-sm whitespace-nowrap hover:bg-white/10';
+const mobilePill = 'flex h-11 w-11 shrink-0 items-center justify-center rounded-full border border-white/50 hover:bg-white/10';
 const filterSelect = 'mt-1 block h-11 w-full rounded-lg border border-white/40 bg-whiteblue px-3 text-base focus:border-white';
 const visibleChains = FEED_CHAINS.filter(id => id !== '666666666');
 
@@ -125,30 +125,29 @@ export default function Feed() {
         <main className='min-w-0 w-full lg:min-h-screen lg:pb-20 lg:border-x lg:border-white/25'>
           <div className='flex flex-col items-center gap-3 px-4 pt-5 pb-4 sm:px-10 md:pt-10 md:pb-6 border-b border-white/40 font-mono'>
             <h1 className='text-center font-bold text-xl sm:text-3xl'><span aria-hidden='true'>📸</span><span className='sr-only'>poidh activity feed</span></h1>
-            <div className='flex w-fit max-w-full flex-col gap-3 lg:contents'>
-              <div id='feed-btn-container' className='flex rounded-full border border-white/60 p-0.5' aria-label='feed scope'>
+            <div className='flex w-full max-w-xs items-center gap-2 lg:contents'>
+              <div id='feed-btn-container' className='flex min-w-0 flex-1 lg:flex-none rounded-full border border-white/60 p-0.5' aria-label='feed scope'>
                 {(['all', 'you'] as const).map((tab) => (
                   <button key={tab} type='button' onClick={() => updateFeed({ tab })} aria-pressed={display === tab}
-                    className={cn('h-9 px-6 rounded-full flex items-center justify-center gap-2 text-sm transition-colors', display === tab ? 'bg-poidhRed text-white' : 'hover:bg-white/10')}>
+                    className={cn('h-[38px] flex-1 lg:h-9 lg:flex-none lg:px-6 rounded-full flex items-center justify-center gap-2 text-sm transition-colors', display === tab ? 'bg-poidhRed text-white' : 'hover:bg-white/10')}>
                     {tab === 'all' ? <EarthIcon size={16} /> : <YouIcon size={16} />}{tab}
                   </button>
                 ))}
               </div>
-              {/* Size the row from the scope toggle, regardless of active filter count. */}
-              <div className='flex w-0 min-w-full gap-2 lg:hidden'>
-                <button type='button' aria-haspopup='dialog' aria-expanded={trendingOpen}
-                  className={cn(mobilePill, 'flex-1')} onClick={() => setTrendingOpen(true)}>
-                  <span aria-hidden='true'>🔥</span> trending
-                </button>
+              <div className='flex gap-2 lg:hidden'>
                 <button type='button' aria-haspopup='dialog' aria-expanded={!!draft}
                   aria-label={activeCount ? `filters (${activeCount} active)` : 'filters'}
-                  className={cn(mobilePill, 'relative w-14 shrink-0')} onClick={() => setDraft({ type, chain })}>
+                  className={cn(mobilePill, 'relative')} onClick={() => setDraft({ type, chain })}>
                   <svg aria-hidden='true' width='20' height='20' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round'><path d='M4 7h16M4 17h16' /><circle cx='9' cy='7' r='2' fill='currentColor' /><circle cx='15' cy='17' r='2' fill='currentColor' /></svg>
                   {activeCount > 0 && (
                     <span aria-hidden='true' className='absolute -top-1 right-0 flex h-4 w-4 items-center justify-center rounded-full bg-poidhRed text-[10px] text-white'>
                       {activeCount}
                     </span>
                   )}
+                </button>
+                <button type='button' aria-label='trending' aria-haspopup='dialog' aria-expanded={trendingOpen}
+                  className={mobilePill} onClick={() => setTrendingOpen(true)}>
+                  <span aria-hidden='true' className='text-xl leading-none'>🔥</span>
                 </button>
               </div>
             </div>
