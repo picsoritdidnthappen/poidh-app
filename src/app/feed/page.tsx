@@ -1,6 +1,7 @@
 'use client';
 
 import { useEffect, useState } from 'react';
+import Dialog from '@mui/material/Dialog';
 import { cn } from '@/utils/utils';
 import { EarthIcon, YouIcon } from '@/components/global/Icons';
 import FeedTimeline from '@/components/feed/FeedTimeline';
@@ -10,6 +11,10 @@ import { useAccount } from 'wagmi';
 import Navbar from '@/components/global/Navbar';
 import { usePathname, useRouter, useSearchParams } from 'next/navigation';
 import { FEED_TYPES, FEED_CHAINS, feedTypeLabels, feedChainLabels, type FeedType, type FeedChain } from '@/utils/feed';
+
+const mobilePill = 'flex h-11 flex-1 items-center justify-center gap-2 rounded-full border border-white/50 px-3 text-sm whitespace-nowrap hover:bg-white/10';
+const filterSelect = 'mt-1 block h-11 w-full rounded-lg border border-white/40 bg-whiteblue px-3 text-base focus:border-white';
+const visibleChains = FEED_CHAINS.filter(id => id !== '666666666');
 
 function getYouFeedStorageKey(address: string) {
   return `poidh:lastSeenYouFeed:${address.toLowerCase()}`;
@@ -29,6 +34,8 @@ export default function Feed() {
   const [type, setType] = useState<FeedType>(typeFromUrl);
   const [chain, setChain] = useState<FeedChain>(chainFromUrl);
   const [trendingOpen, setTrendingOpen] = useState(false);
+  const [draft, setDraft] = useState<{ type: FeedType; chain: FeedChain } | null>(null);
+  const activeCount = Number(type !== 'all') + Number(chain !== 'all');
   const account = useAccount();
 
   useEffect(() => {
@@ -134,21 +141,22 @@ export default function Feed() {
                 </button>
               ))}
             </div>
-            <div className='flex flex-col lg:flex-row items-center justify-center gap-3 w-full max-w-xs'>
-              <select value={type} onChange={(event) => selectActivity(event.target.value === 'refresh' ? 'all' : event.target.value as FeedType)} aria-label='filter by activity'
-                className='h-11 w-full min-w-0 rounded-lg border border-white/40 bg-whiteblue px-3 text-xs sm:text-sm focus:outline-none focus:border-white lg:hidden'>
-                {FEED_TYPES.map((item) => <option className='bg-[#132b47] text-white' key={item} value={item}>{feedTypeLabels[item]}</option>)}
-                {type === 'all' && canLoadFeed && <option className='bg-[#132b47] text-white' value='refresh'>↻ refresh</option>}
-              </select>
-              <select value={chain} onChange={(event) => updateFeed({ chain: event.target.value as FeedChain })} aria-label='filter by chain'
-                className='w-full h-11 lg:h-9 min-w-0 lg:flex-1 rounded-lg border border-white/40 bg-whiteblue px-3 text-xs sm:text-sm focus:outline-none focus:border-white'>
-                {FEED_CHAINS.filter((id) => id !== '666666666').map((id) => <option className='bg-[#132b47] text-white' key={id} value={id}>{feedChainLabels[id]}</option>)}
-              </select>
+            <div className='flex w-full max-w-xs gap-3 lg:hidden'>
+              <button type='button' aria-haspopup='dialog' aria-expanded={!!draft}
+                className={mobilePill} onClick={() => setDraft({ type, chain })}>
+                <svg aria-hidden='true' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='currentColor' strokeWidth='1.8' strokeLinecap='round'><path d='M4 7h16M4 17h16' /><circle cx='9' cy='7' r='2' fill='currentColor' /><circle cx='15' cy='17' r='2' fill='currentColor' /></svg>
+                filters{activeCount ? ` (${activeCount})` : ''}
+              </button>
               <button type='button' aria-haspopup='dialog' aria-expanded={trendingOpen}
-                onClick={() => setTrendingOpen(true)}
-                className='h-11 w-full rounded-full border border-white/60 text-sm hover:bg-white/10 lg:hidden'>
+                className={mobilePill} onClick={() => setTrendingOpen(true)}>
                 <span aria-hidden='true'>🔥</span> trending
               </button>
+            </div>
+            <div className='hidden lg:flex items-center justify-center gap-3 w-full max-w-xs'>
+              <select value={chain} onChange={(event) => updateFeed({ chain: event.target.value as FeedChain })} aria-label='filter by chain'
+                className='w-full h-11 lg:h-9 min-w-0 lg:flex-1 rounded-lg border border-white/40 bg-whiteblue px-3 text-xs sm:text-sm focus:outline-none focus:border-white'>
+                {visibleChains.map((id) => <option className='bg-[#132b47] text-white' key={id} value={id}>{feedChainLabels[id]}</option>)}
+              </select>
               {(type !== 'all' || chain !== 'all') && <button type='button' className='text-xs underline underline-offset-4 shrink-0' onClick={() => updateFeed({ type: 'all', chain: 'all' })}>reset</button>}
             </div>
           </div>
@@ -173,6 +181,43 @@ export default function Feed() {
         </main>
         <FeedTrendingSidebar mobileOpen={trendingOpen} setMobileOpen={setTrendingOpen} />
       </div>
+      <Dialog open={!!draft} onClose={() => setDraft(null)} fullWidth maxWidth='xs'
+        aria-labelledby='feed-filter-title'
+        PaperProps={{ className: 'bg-whiteblue dark:!bg-[#132b47] !text-white !rounded-xl' }}>
+        {draft && (
+          <form className='p-5 flex flex-col gap-4 font-mono' onSubmit={(event) => {
+            event.preventDefault();
+            updateFeed(draft);
+            setDraft(null);
+          }}>
+            <div className='flex justify-between items-center'>
+              <h2 id='feed-filter-title' className='text-lg font-bold'>feed filters</h2>
+              <button type='button' className='text-xl px-2' aria-label='close filters' onClick={() => setDraft(null)}>×</button>
+            </div>
+            <label className='text-sm'>activity
+              <select className={filterSelect} value={draft.type}
+                onChange={(event) => setDraft({ ...draft, type: event.target.value as FeedType })}>
+                {FEED_TYPES.map(item => <option className='bg-[#132b47] text-white' key={item} value={item}>{feedTypeLabels[item]}</option>)}
+              </select>
+            </label>
+            <label className='text-sm'>chain
+              <select className={filterSelect} value={draft.chain}
+                onChange={(event) => setDraft({ ...draft, chain: event.target.value as FeedChain })}>
+                {visibleChains.map(id => <option className='bg-[#132b47] text-white' key={id} value={id}>{feedChainLabels[id]}</option>)}
+              </select>
+            </label>
+            <div className='flex gap-3 justify-between mt-2 text-sm'>
+              <button type='button' className='h-11 rounded-full border border-white/50 px-4 hover:bg-white/10'
+                onClick={() => setDraft({ type: 'all', chain: 'all' })}>reset</button>
+              <button type='submit' className='h-11 rounded-full bg-poidhRed text-white px-4'>apply filters</button>
+            </div>
+            {canLoadFeed && type === 'all' && draft.type === type && draft.chain === chain && (
+              <button type='button' className='text-xs underline underline-offset-4'
+                onClick={() => { selectActivity('all'); setDraft(null); }}>↻ refresh feed</button>
+            )}
+          </form>
+        )}
+      </Dialog>
       <Navbar type='bounty' />
     </div>
   );
