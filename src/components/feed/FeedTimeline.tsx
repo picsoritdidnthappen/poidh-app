@@ -4,7 +4,7 @@ import Link from 'next/link';
 import DisplayAddress from '@/components/global/DisplayAddress';
 import CollapsibleText from '@/components/global/CollapsibleText';
 import { relativeFeedTime } from '@/utils/feed';
-import { useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useInfiniteQuery } from '@tanstack/react-query';
 import InfiniteScroll from 'react-infinite-scroller';
 import Activity, { type ActivityTx } from '@/components/feed/Activity';
@@ -43,25 +43,52 @@ type TimelineItem =
   | { kind: 'discussion'; key: string; timestampMs: number; comment: DraftComment }
   | { kind: 'draft'; key: string; timestampMs: number; draft: PublicBountyDraft };
 
-async function fetchDrafts(offset: number, chain: FeedChain, wallet?: string): Promise<DraftPage> {
+async function fetchDrafts(offset: number, chain: FeedChain, wallet: string | undefined, signal: AbortSignal): Promise<DraftPage> {
   const params = new URLSearchParams({ offset: String(offset) });
   const draftChain = draftChainFor(chain);
   if (draftChain) params.set('chain', draftChain);
   if (wallet) {
     params.set('address', wallet);
-    const result = await fetch(`/api/bounty-drafts/activity?${params}`);
+    const result = await fetch(`/api/bounty-drafts/activity?${params}`, { signal });
     if (!result.ok) throw new Error('Could not load your draft activity');
     const page: DraftPage = await result.json();
     if (!Array.isArray(page.events)) throw new Error('Invalid draft activity response');
     return page;
   }
-  const response = await fetch(`/api/bounty-drafts/recent?${params}`);
+  const response = await fetch(`/api/bounty-drafts/recent?${params}`, { signal });
   if (!response.ok) throw new Error('Could not load public draft activity');
   const data: RecentDraftsPage = await response.json();
   if (!Array.isArray(data.drafts)) throw new Error('Invalid public draft activity response');
   return { events: data.drafts.map(draft => ({ draft, createdAt: draft.createdAt })), nextOffset: data.nextOffset };
 }
-export default function FeedTimeline({ activities, address, type = 'all', chain = 'all', hasNextActivity, nextActivityFailed, isFetchingNextActivity, onLoadMoreActivity }: {
+// A stalled drafts endpoint must not hold the whole feed indefinitely.
+async function loadDraftPage(offset: number, chain: FeedChain, wallet?: string) {
+  const controller = new AbortController();
+  const timer = window.setTimeout(() => controller.abort(), 10_000);
+  try {
+    return await fetchDrafts(offset, chain, wallet, controller.signal);
+  } finally {
+    window.clearTimeout(timer);
+  }
+}
+
+function InitialActivityLoader() {
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSlow(true), 15_000);
+    return () => window.clearTimeout(timer);
+  }, []);
+  if (!slow) return <FeedLoader />;
+  return (
+    <div role='status' className='py-8 text-center text-sm'>
+      Activity is taking longer than expected.{' '}
+      <button type='button' className='underline' onClick={() => window.location.reload()}>reload feed</button>
+    </div>
+  );
+}
+
+export default function FeedTimeline({ activityPending = false, activities, address, type = 'all', chain = 'all', hasNextActivity, nextActivityFailed, isFetchingNextActivity, onLoadMoreActivity }: {
+  activityPending?: boolean;
   activities: ActivityTx[];
   address?: string;
   type?: FeedType;
@@ -75,7 +102,8 @@ export default function FeedTimeline({ activities, address, type = 'all', chain 
   const includeDrafts = (type === 'all' || type === 'drafts') && chain !== '666666666';
   const draftQuery = useInfiniteQuery({
     queryKey: ['poidh-feed-draft-events', chain, wallet ?? 'public'],
-    queryFn: ({ pageParam }) => fetchDrafts(pageParam, chain, wallet),
+    queryFn: ({ pageParam }) => loadDraftPage(pageParam, chain, wallet),
+    retry: false,
     initialPageParam: 0,
     getNextPageParam: (lastPage) => lastPage.nextOffset ?? undefined,
     enabled: includeDrafts,
@@ -121,6 +149,7 @@ export default function FeedTimeline({ activities, address, type = 'all', chain 
     ))
     .sort((a, b) => b.timestampMs - a.timestampMs || Number(b.kind === 'onchain') - Number(a.kind === 'onchain'));
   const hasMore = hasNextActivity || hasNextDraft;
+  const waitingForDrafts = includeDrafts && draftQuery.isPending;
   const loadingNext = isFetchingNextActivity || (includeDrafts && draftQuery.isFetchingNextPage);
   // The scroller checks the threshold again on every update. Pause until a
   // deliberate retry so a failed page cannot trigger a fresh retry cycle.
@@ -138,12 +167,15 @@ export default function FeedTimeline({ activities, address, type = 'all', chain 
       loadInFlight.current = false;
     }
   };
-  if (includeDrafts && draftQuery.isLoading) return <FeedLoader />;
+  // Mount alongside the activity request so both sources start in parallel.
+  if (activityPending || (includeDrafts && draftQuery.isPending && !activities.length)) {
+    return <InitialActivityLoader />;
+  }
   return (
     <div className='w-full'>
       {draftsUnavailable && <div className='text-center text-sm text-white/60 py-3'>Draft activity is temporarily unavailable{type === 'all' ? '; showing onchain activity' : ''}. <button className='underline' onClick={() => draftQuery.refetch()}>retry</button></div>}
       {visible.length === 0 && !hasMore && !(type === 'drafts' && draftQuery.isError) && <div className='text-white/60 text-center py-8'>No matching recent activity</div>}
-      <InfiniteScroll loadMore={loadMore} hasMore={hasMore && !loadingNext && !nextFailed} loader={<div key='loader' className='animate-pulse text-center py-4 text-white/60'>Loading more...</div>} threshold={500}>
+      <InfiniteScroll loadMore={loadMore} hasMore={hasMore && !waitingForDrafts && !loadingNext && !nextFailed} loader={<div key='loader' className='animate-pulse text-center py-4 text-white/60'>Loading more...</div>} threshold={500}>
         <div className='w-full flex flex-col items-stretch gap-0'>
           {visible.map((item) => item.kind === 'discussion' ? (
             <DiscussionItem key={item.key} comment={item.comment} time={item.timestampMs} />
@@ -151,7 +183,7 @@ export default function FeedTimeline({ activities, address, type = 'all', chain 
         </div>
       </InfiniteScroll>
       {loadingNext && <div className='animate-pulse text-center py-4 text-white/60'>Loading more...</div>}
-      {hasMore && !loadingNext && <div className='flex justify-center pt-4'><button type='button' className='rounded-full border border-white/40 px-4 py-2 text-xs hover:bg-white/10' onClick={loadMore}>{nextFailed ? 'couldn’t load more · retry' : 'load more'}</button></div>}
+      {hasMore && !waitingForDrafts && !loadingNext && <div className='flex justify-center pt-4'><button type='button' className='rounded-full border border-white/40 px-4 py-2 text-xs hover:bg-white/10' onClick={loadMore}>{nextFailed ? 'couldn’t load more · retry' : 'load more'}</button></div>}
     </div>
   );
 }

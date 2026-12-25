@@ -3,6 +3,7 @@
 import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import Drawer from '@mui/material/Drawer';
 import Link from 'next/link';
 import SmallAvatar from '@/components/global/SmallAvatar';
 import { formatEther } from 'viem';
@@ -61,72 +62,109 @@ async function fetchTrending(signal: AbortSignal): Promise<Snapshot> {
   return response.json() as Promise<Snapshot>;
 }
 
-export default function FeedTrendingSidebar() {
+type SidebarProps = {
+  mobileOpen: boolean;
+  setMobileOpen: (open: boolean) => void;
+};
+
+export default function FeedTrendingSidebar({ mobileOpen, setMobileOpen }: SidebarProps) {
   const [desktop, setDesktop] = useState(false);
   useEffect(() => {
     const media = window.matchMedia(desktopQuery);
-    const update = () => setDesktop(media.matches);
+    const update = () => {
+      setDesktop(media.matches);
+      if (media.matches) setMobileOpen(false);
+    };
     update();
     media.addEventListener('change', update);
     return () => media.removeEventListener('change', update);
-  }, []);
+  }, [setMobileOpen]);
   const query = useQuery({
     queryKey: ['poidh-feed-trending'], queryFn: ({ signal }) => fetchTrending(signal),
-    enabled: desktop, staleTime: CACHE_MS, refetchOnWindowFocus: false, retry: 1,
+    enabled: desktop || mobileOpen, staleTime: CACHE_MS, refetchOnWindowFocus: false, retry: 1,
   });
-  // Hidden CSS alone would still fetch on phones; wait for matchMedia instead.
-  if (!desktop) return null;
+  if (!desktop && !mobileOpen) return null;
   const data = query.data;
+  const panels = (
+    <div className='space-y-3'>
+      {!data ? (
+        <Panel title='discover poidh'>
+          {query.isError ? <div className='px-4 pb-4 text-xs'>Trending activity is unavailable. <button type='button' onClick={() => query.refetch()} className='underline'>retry</button></div>
+            : <div className='px-4 pb-4 text-xs opacity-70 animate-pulse'>loading activity...</div>}
+        </Panel>
+      ) : <>
+        <Panel title='🔥 trending bounties' subtitle='last 7 days · by transactions'>
+          {data.trendingBounties.length ? <ol className='divide-y divide-white/15'>
+            {data.trendingBounties.map((bounty, index) => (
+              <li key={`${bounty.chainId}:${bounty.id}`}>
+                <Link href={bountyHref(bounty)} prefetch={false} className='flex gap-3 items-start px-4 py-2.5 hover:bg-white/10'>
+                  <span className='text-xs opacity-60 shrink-0 pt-0.5'>{index + 1}.</span>
+                  <div className='min-w-0 flex-1'><p className='text-sm font-semibold leading-snug line-clamp-2 break-words'>{bounty.title}</p><p className='mt-1 text-xs opacity-70'>{txLabel(bounty.transactions)}</p></div>
+                </Link>
+              </li>
+            ))}
+          </ol> : <Empty>No recent bounty activity</Empty>}
+        </Panel>
+        <Panel title='⚡ trending users' subtitle='last 7 days · by transactions'>
+          {data.trendingUsers.length ? <ol className='divide-y divide-white/15'>
+            {data.trendingUsers.map((user) => (
+              <li key={user.address}>
+                <Link href={`/account/${user.address}`} prefetch={false} title={`${user.label} (${user.address})`} className='flex items-center gap-2 px-4 py-2.5 hover:bg-white/10'>
+                  <Avatar user={user} />
+                  <span className='min-w-0 flex-1 truncate text-sm'>{user.label}</span>
+                  <span className='text-xs opacity-70 shrink-0'>{txLabel(user.transactions)}</span>
+                </Link>
+              </li>
+            ))}
+          </ol> : <Empty>No recent user activity</Empty>}
+        </Panel>
+        <Panel title='🆕 latest bounties' subtitle='accepting claims'>
+          {data.latestBounties.length ? <ol className='divide-y divide-white/15'>
+            {data.latestBounties.map((bounty) => (
+              <li key={`${bounty.chainId}:${bounty.id}`}>
+                <Link href={bountyHref(bounty)} prefetch={false} className='block px-4 py-2.5 hover:bg-white/10'>
+                  <p className='text-sm font-semibold leading-snug line-clamp-2 break-words'>{bounty.title}</p>
+                  <p className='mt-1 text-xs opacity-70'>{reward(bounty)} · {relativeFeedTime(bounty.createdAt * 1000)}</p>
+                </Link>
+              </li>
+            ))}
+          </ol> : <Empty>No open bounties</Empty>}
+          <Link href='/explore' prefetch={false} className='block border-t border-white/20 px-4 py-3 text-xs hover:underline'>explore all bounties →</Link>
+        </Panel>
+      </>}
+    </div>
+  );
+
+  if (!desktop) {
+    const close = () => setMobileOpen(false);
+    return (
+      <Drawer anchor='right' open={mobileOpen} onClose={close}
+        PaperProps={{
+          role: 'dialog', 'aria-modal': true, 'aria-labelledby': 'feed-discover-title',
+          sx: {
+            width: 'min(92vw, 400px)', backgroundColor: '#2a81d5', color: 'white',
+            'html.dark &': { backgroundColor: '#132b47' },
+          },
+        }}>
+        <div className='flex shrink-0 items-center justify-between border-b border-white/25 pl-4 pr-2 pt-[env(safe-area-inset-top)] font-mono'>
+          <h2 id='feed-discover-title' className='text-base font-bold'>discover poidh</h2>
+          <button type='button' aria-label='close trending' onClick={close}
+            className='h-12 w-12 text-2xl'>×</button>
+        </div>
+        <div className='min-h-0 flex-1 overflow-y-auto overscroll-contain p-3 pb-[calc(1rem+env(safe-area-inset-bottom))] font-mono'
+          onClick={(event) => {
+            if (event.target instanceof Element && event.target.closest('a')) close();
+          }}>
+          {panels}
+        </div>
+      </Drawer>
+    );
+  }
+
   return (
     <aside aria-label='discover poidh activity' className='hidden lg:block sticky top-4 self-start max-h-[calc(100vh-3.5rem)] overflow-y-auto overscroll-y-contain [overflow-anchor:none] py-4 font-mono min-w-0'
       style={{ maxHeight: 'calc(100dvh - 3.5rem)' }}>
-      <div className='space-y-3'>
-        {!data ? (
-          <Panel title='discover poidh'>
-            {query.isError ? <div className='px-4 pb-4 text-xs'>Trending activity is unavailable. <button type='button' onClick={() => query.refetch()} className='underline'>retry</button></div>
-              : <div className='px-4 pb-4 text-xs opacity-70 animate-pulse'>loading activity...</div>}
-          </Panel>
-        ) : <>
-          <Panel title='🔥 trending bounties' subtitle='last 7 days · by transactions'>
-            {data.trendingBounties.length ? <ol className='divide-y divide-white/15'>
-              {data.trendingBounties.map((bounty, index) => (
-                <li key={`${bounty.chainId}:${bounty.id}`}>
-                  <Link href={bountyHref(bounty)} prefetch={false} className='flex gap-3 items-start px-4 py-2.5 hover:bg-white/10'>
-                    <span className='text-xs opacity-60 shrink-0 pt-0.5'>{index + 1}.</span>
-                    <div className='min-w-0 flex-1'><p className='text-sm font-semibold leading-snug line-clamp-2 break-words'>{bounty.title}</p><p className='mt-1 text-xs opacity-70'>{txLabel(bounty.transactions)}</p></div>
-                  </Link>
-                </li>
-              ))}
-            </ol> : <Empty>No recent bounty activity</Empty>}
-          </Panel>
-          <Panel title='⚡ trending users' subtitle='last 7 days · by transactions'>
-            {data.trendingUsers.length ? <ol className='divide-y divide-white/15'>
-              {data.trendingUsers.map((user) => (
-                <li key={user.address}>
-                  <Link href={`/account/${user.address}`} prefetch={false} title={`${user.label} (${user.address})`} className='flex items-center gap-2 px-4 py-2.5 hover:bg-white/10'>
-                    <Avatar user={user} />
-                    <span className='min-w-0 flex-1 truncate text-sm'>{user.label}</span>
-                    <span className='text-xs opacity-70 shrink-0'>{txLabel(user.transactions)}</span>
-                  </Link>
-                </li>
-              ))}
-            </ol> : <Empty>No recent user activity</Empty>}
-          </Panel>
-          <Panel title='🆕 latest bounties' subtitle='accepting claims'>
-            {data.latestBounties.length ? <ol className='divide-y divide-white/15'>
-              {data.latestBounties.map((bounty) => (
-                <li key={`${bounty.chainId}:${bounty.id}`}>
-                  <Link href={bountyHref(bounty)} prefetch={false} className='block px-4 py-2.5 hover:bg-white/10'>
-                    <p className='text-sm font-semibold leading-snug line-clamp-2 break-words'>{bounty.title}</p>
-                    <p className='mt-1 text-xs opacity-70'>{reward(bounty)} · {relativeFeedTime(bounty.createdAt * 1000)}</p>
-                  </Link>
-                </li>
-              ))}
-            </ol> : <Empty>No open bounties</Empty>}
-            <Link href='/explore' prefetch={false} className='block border-t border-white/20 px-4 py-3 text-xs hover:underline'>explore all bounties →</Link>
-          </Panel>
-        </>}
-      </div>
+      {panels}
     </aside>
   );
 }

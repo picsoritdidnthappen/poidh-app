@@ -272,7 +272,7 @@ export default function ProfileOverview({ stats, counts, loading, isOwnPage }: P
   return (
     <section aria-label='profile overview' className='space-y-3'>
       <div className='grid grid-cols-2 gap-2 lg:grid-cols-3'>
-        <FinancialCard title='lifetime paid out' eth={ethPaid} degen={degenPaid} count={completedBounties} countLabel='completed bounties funded' accent='bg-poidhRed' />
+        <FinancialCard title='lifetime paid' eth={ethPaid} degen={degenPaid} count={completedBounties} countLabel='completed bounties funded' accent='bg-poidhRed' />
         <FinancialCard title='lifetime earned' eth={ethEarned} degen={degenEarned} count={completedClaims} countLabel='winning claims' accent='bg-poidhBlue' />
         <div className='col-span-2 rounded-xl border border-white/10 bg-white/5 backdrop-blur-sm lg:col-span-1'>
           <div className='min-w-0 p-3 sm:p-4'>
