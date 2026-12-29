@@ -65,7 +65,7 @@ it('requests a sample and clears it on a size change', async () => {
   expect(screen.getByText(/falls short/)).toBeInTheDocument();
   expect(global.fetch).toHaveBeenCalledWith(
     '/api/bounty-funding?network=base&amount=25',
-    { cache: 'no-store' }
+    { cache: 'no-store', signal: expect.any(AbortSignal) }
   );
   fireEvent.change(screen.getByLabelText('Example Solana USDC amount'), {
     target: { value: '100' },
@@ -102,4 +102,45 @@ it('fails closed when the provider is unavailable', async () => {
     expect(screen.getByText(/No reliable estimate/)).toBeInTheDocument()
   );
   expect(screen.queryByText(/Review on Bitpont/)).toBeNull();
+});
+
+it('does not request a quote if the form closes during the sender check', async () => {
+  let finish!: () => void;
+  kind.mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve('eoa');
+      })
+  );
+  const { unmount } = render(<BountyFunding {...props} />);
+  openPreview();
+  unmount();
+  await act(async () => finish());
+  expect(global.fetch).not.toHaveBeenCalled();
+});
+
+it('cancels a stalled estimate and ignores its late result after retry', async () => {
+  jest.useFakeTimers();
+  let finish!: () => void;
+  (global.fetch as jest.Mock).mockImplementationOnce(
+    () =>
+      new Promise((resolve) => {
+        finish = () => resolve({ ok: false });
+      })
+  );
+  render(<BountyFunding {...props} />);
+  openPreview();
+  await waitFor(() => expect(global.fetch).toHaveBeenCalledTimes(1));
+  act(() => {
+    jest.advanceTimersByTime(15000);
+  });
+  expect(screen.getByText('Get estimate')).toBeEnabled();
+  expect((global.fetch as jest.Mock).mock.calls[0][1].signal.aborted).toBe(
+    true
+  );
+  fireEvent.click(screen.getByText('Get estimate'));
+  await screen.findByText(/Review on Bitpont/);
+  await act(async () => finish());
+  expect(screen.queryByText(/No reliable estimate/)).toBeNull();
+  expect(screen.getByText(/Review on Bitpont/)).toBeInTheDocument();
 });

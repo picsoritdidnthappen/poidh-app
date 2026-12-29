@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { formatEther, parseEther } from 'viem';
 import { getSenderKind } from '@/mcp/transactions';
 import { ETH_MIN_AMOUNT } from '@/utils/constants';
@@ -31,6 +31,10 @@ export default function BountyFunding({
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const market = fundingMarkets[network];
+  const cancelPreview = useRef<(() => void) | null>(null);
+
+  // The form remounts this preview when the account or reward changes.
+  useEffect(() => () => cancelPreview.current?.(), []);
 
   useEffect(() => {
     if (!quote) return;
@@ -52,17 +56,33 @@ export default function BountyFunding({
   if (missing <= 0n) return null;
 
   async function preview() {
+    if (cancelPreview.current) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    const timeout = setTimeout(() => {
+      controller.abort();
+      cancelPreview.current = null;
+      setLoading(false);
+      setError('Estimate timed out. Try again.');
+    }, 15000);
+    cancelPreview.current = () => {
+      clearTimeout(timeout);
+      controller.abort();
+    };
+
     setLoading(true);
     setError('');
     setQuote(undefined);
     try {
-      if ((await getSenderKind(network, address)) !== 'eoa') {
+      const sender = await getSenderKind(network, address);
+      if (signal.aborted) return;
+      if (sender !== 'eoa') {
         setError('Funding preview requires a verified standard wallet.');
         return;
       }
       const result = await fetch(
         `/api/bounty-funding?network=${network}&amount=${size}`,
-        { cache: 'no-store' }
+        { cache: 'no-store', signal }
       );
       if (!result.ok) throw new Error();
       const data: Preview = await result.json();
@@ -74,11 +94,16 @@ export default function BountyFunding({
         !/^[1-9]\d{0,35}$/.test(data.minOut)
       )
         throw new Error();
-      setQuote(data);
+      if (!signal.aborted) setQuote(data);
     } catch {
-      setError('No reliable estimate available. Try again later.');
+      if (!signal.aborted)
+        setError('No reliable estimate available. Try again later.');
     } finally {
-      setLoading(false);
+      clearTimeout(timeout);
+      if (!signal.aborted) {
+        cancelPreview.current = null;
+        setLoading(false);
+      }
     }
   }
 
