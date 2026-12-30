@@ -64,17 +64,9 @@ function GiftIcon({ size = 24 }: { size?: number }) {
 }
 
 export default function DarkModeToggle() {
-  const { theme, toggleTheme } = useTheme();
-
-  const nextTheme =
-    theme === 'light'
-      ? 'night'
-      : theme === 'dark'
-      ? 'cyber'
-      : theme === 'cyber'
-      ? 'christmas'
-      : 'day';
-  const label = `switch to ${nextTheme} mode`;
+  const { nextTheme, toggleTheme } = useTheme();
+  const name = nextTheme === 'light' ? 'day' : nextTheme === 'dark' ? 'night' : nextTheme;
+  const label = `switch to ${name} mode`;
 
   return (
     <button
@@ -84,13 +76,13 @@ export default function DarkModeToggle() {
       className='rounded-lg backdrop-blur-sm bg-white/30 h-10 w-10 flex items-center justify-center mr-2 hover:bg-white/20 transition-colors'
       aria-label={label}
     >
-      {theme === 'light' ? (
+      {nextTheme === 'dark' ? (
         <MoonIcon />
-      ) : theme === 'dark' ? (
+      ) : nextTheme === 'cyber' ? (
         <span aria-hidden='true' className='font-mono text-lg'>
           &gt;_
         </span>
-      ) : theme === 'cyber' ? (
+      ) : nextTheme === 'christmas' ? (
         <GiftIcon />
       ) : (
         <SunIcon />
