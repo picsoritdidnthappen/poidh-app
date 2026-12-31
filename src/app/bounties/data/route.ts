@@ -31,10 +31,8 @@ export async function GET(req: NextRequest) {
 
   const bounties = await prisma.bounties.findMany({
     include: {
-      claims: {
-        select: { id: true },
-        take: 1,
-        where: { ban: { none: {} } },
+      _count: {
+        select: { claims: { where: { ban: { none: {} } } } },
       },
       participations: {
         select: { userAddress: true },
@@ -53,10 +51,11 @@ export async function GET(req: NextRequest) {
     take: limit,
   });
 
-  const items = bounties.map(({ claims, participations, extra, ...b }) => ({
+  const items = bounties.map(({ _count, participations, extra, ...b }) => ({
     ...b,
     createdAt: b.createdAt.toNumber(),
-    hasClaims: claims.length > 0,
+    claimCount: _count.claims,
+    hasClaims: _count.claims > 0,
     hasParticipants: participations.length > 1,
     priceUsd: extra.amountSort,
     url: `https://poidh.xyz/${CHAIN_SLUGS[b.chainId]}/bounty/${b.id}`,
@@ -66,7 +65,10 @@ export async function GET(req: NextRequest) {
     items.length === limit ? items[items.length - 1].createdAt : null;
 
   return NextResponse.json(
-    { items, nextCursor },
+    { items, nextCursor, generatedAt: new Date().toISOString() },
     { headers: { ...CORS_HEADERS, ...CACHE_HEADERS } }
   );
 }
+
+
+
