@@ -208,20 +208,6 @@ export async function GET(
       },
 
       include: {
-        claims: {
-          where: {
-            ban: {
-              none: {},
-            },
-          },
-
-          select: {
-            id: true,
-          },
-
-          take: 1,
-        },
-
         ban: {
           take: 1,
         },
@@ -238,6 +224,7 @@ export async function GET(
 
         transactions: {
           select: {
+            claimId: true,
             action: true,
             tx: true,
             timestamp: true,
@@ -250,13 +237,7 @@ export async function GET(
       },
     });
 
-    const {
-      claims: claimsPreview,
-      participations,
-      extra,
-      transactions,
-      ...bountyData
-    } = bounty;
+    const { participations, extra, transactions, ...bountyData } = bounty;
 
     const { amountSort, ...extraData } = extra;
 
@@ -348,13 +329,26 @@ export async function GET(
       cachedUsers.map((user) => [user.address.toLowerCase(), user])
     );
 
+    // The existing bounty query already loads these events. Only assign
+    // creation times from claim creation, never from a vote or payout.
+    const createdById = new Map<number, (typeof transactions)[number]>();
+    for (const event of transactions) {
+      if (event.claimId !== null && event.action === 'claim created') {
+        createdById.set(event.claimId, event);
+      }
+    }
     const claimsData = claims.map((claim) => {
+      const created = createdById.get(claim.id);
       const issuerLower = claim.issuer.toLowerCase();
 
       const neynarUser = neynarByAddress.get(issuerLower);
 
       return {
         claimId: claim.id,
+        onChainId: claim.onChainId,
+        claimUrl: `${APP_URL}/${slug}/bounty/${id}?claim=${claim.id}`,
+        creationTx: created?.tx ?? null,
+        createdAt: created?.timestamp.toString() ?? null,
         uri: claim.url,
 
         isAccepted: claim.isAccepted,
@@ -381,6 +375,10 @@ export async function GET(
     const winningClaim = acceptedClaim
       ? {
           claimId: acceptedClaim.claimId,
+          onChainId: acceptedClaim.onChainId,
+          claimUrl: acceptedClaim.claimUrl,
+          createdAt: acceptedClaim.createdAt,
+          creationTx: acceptedClaim.creationTx,
 
           title: acceptedClaim.title,
 
@@ -432,6 +430,7 @@ export async function GET(
         createdAt: comment.createdAt,
 
         authorAddress: comment.userAddress,
+        isBountyIssuer: authorLower === bounty.issuer.toLowerCase(),
 
         authorName: nameByAddress.get(authorLower) ?? null,
 
@@ -499,7 +498,9 @@ export async function GET(
 
         winningClaim,
 
-        hasClaims: claimsPreview.length > 0,
+        generatedAt: new Date().toISOString(),
+        claimCount: claimsData.length,
+        hasClaims: claimsData.length > 0,
 
         hasParticipants: participations.length > 1,
 
@@ -537,3 +538,6 @@ export async function GET(
     );
   }
 }
+
+
+

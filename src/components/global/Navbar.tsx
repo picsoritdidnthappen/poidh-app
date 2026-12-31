@@ -282,7 +282,9 @@ export default function Navbar({
             {/* floating create button:
                 its center sits exactly on the navbar's top edge */}
             <div className='absolute left-1/2 top-0 -translate-x-1/2 -translate-y-1/2 z-30'>
-              <div
+              <button
+                type='button'
+                aria-label={`create ${createType}`}
                 onClick={handleClick}
                 className='cursor-pointer flex items-center justify-center scale-75 origin-center active:scale-[0.70] transition-transform duration-100'
               >
@@ -293,7 +295,7 @@ export default function Navbar({
                     <GameButton hideShadow={true} />
                   </div>
                 )}
-              </div>
+              </button>
             </div>
           </div>
         </nav>
@@ -307,14 +309,16 @@ export default function Navbar({
   return (
     <div className='fixed bottom-16 z-40 w-full flex justify-center items-center lg:flex-col how-it-works-hidden'>
       {!showForm && (
-        <div
+        <button
+          type='button'
+          aria-label={`create ${createType}`}
           className='absolute button bottom-0 flex cursor-pointer flex-col items-center justify-center'
           onClick={handleClick}
         >
           <GameButton />
 
           <ButtonCTA>create {createType}</ButtonCTA>
-        </div>
+        </button>
       )}
 
       {createForm}

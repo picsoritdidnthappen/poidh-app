@@ -8,6 +8,14 @@
 - [poidh Documentation](https://docs.poidh.xyz/): Protocol and product documentation.
 - [poidh GitHub](https://github.com/picsoritdidnthappen/poidh-app): Open-source application, contracts, and agent skill source.
 
+## Quick links for agents
+
+- [Open bounty feed](https://poidh.xyz/bounties/data) includes claim counts and supports cursor pagination.
+- [Example bounty data](https://poidh.xyz/arbitrum/bounty/351/data) includes claims, comments and voting status. Check the written submission cutoff separately.
+- [Remote MCP](https://poidh.xyz/api/mcp) uses Streamable HTTP. POST JSON-RPC with Content-Type: application/json and Accept: application/json, text/event-stream.
+- Read a bounty at /{network}/bounty/{id}/data. Networks for new claims are mainnet, arbitrum and base.
+- Look up a submitted transaction at /api/claims/by-tx?chain={network}&tx={hash}. A missing result alone never justifies resubmission.
+
 ## Main application
 
 - [poidh](https://poidh.xyz/): Create, fund, discover, and complete bounties.
