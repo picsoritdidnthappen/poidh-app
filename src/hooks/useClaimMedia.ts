@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 
 const VIDEO_EXTENSIONS = /\.(mp4|mov|webm|ogg)(\?.*)?$/i;
 
@@ -7,6 +7,7 @@ const IPFS_URL_PATTERN = /https?:\/\/[^\s"]+\/ipfs\/[a-zA-Z0-9]+[^\s"]*/g;
 type ResolvedClaimMedia = {
   mediaUrl: string;
   isVideo: boolean;
+  fallbackUrl?: string;
 } | null;
 
 /*
@@ -17,20 +18,73 @@ type ResolvedClaimMedia = {
 const resolvedMedia = new Map<string, Promise<ResolvedClaimMedia>>();
 const settledMedia = new Map<string, ResolvedClaimMedia>();
 
-async function sniffClaimMedia(url: string): Promise<ResolvedClaimMedia> {
+const PINATA = 'https://beige-impossible-dragon-883.mypinata.cloud/ipfs/';
+const BACKUP = 'https://dweb.link/ipfs/';
+
+// Only translate public IPFS paths. Never forward gateway tokens or queries.
+function gatewayUrls(url: string): string[] {
+  const match = url.match(
+    /^(?:ipfs:\/\/(?:ipfs\/)?|https?:\/\/(?:www\.)?ipfs\.io\/ipfs\/)(Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{20,})(\/[^?#]*)?(?:[?#].*)?$/i
+  );
+  if (!match) return [url];
+
+  const path = match[1] + (match[2] ?? '');
+  try {
+    const parts = path.split('/').map((part) => decodeURIComponent(part));
+    if (parts.some((part) => part === '.' || part === '..' || /[\/\\]/.test(part))) {
+      return [];
+    }
+    const safePath = parts.map((part) => encodeURIComponent(part)).join('/');
+    return [PINATA + safePath, BACKUP + safePath];
+  } catch {
+    return [];
+  }
+}
+
+async function loadClaimMedia(url: string): Promise<ResolvedClaimMedia> {
+  const candidates = gatewayUrls(url);
+  for (const candidate of candidates) {
+    try {
+      const result = await sniffClaimMedia(candidate, candidates.length > 1);
+      if (!result) continue;
+
+      // A direct image/video may already be on the second gateway.
+      const sources = result.mediaUrl === candidate
+        ? candidates.slice(candidates.indexOf(candidate))
+        : gatewayUrls(result.mediaUrl);
+      if (sources.length) {
+        return { ...result, mediaUrl: sources[0], fallbackUrl: sources[1] };
+      }
+    } catch {
+      // A gateway may fail CORS, time out, or return unreadable metadata.
+    }
+  }
+  return null;
+}
+
+async function sniffClaimMedia(
+  url: string,
+  useTimeout: boolean
+): Promise<ResolvedClaimMedia> {
   // Direct image URLs do not need a fetch to determine their media type.
   // This also avoids CORS failures from external image hosts.
   if (/\.(png|jpe?g|webp|gif|avif)(?:[?#]|$)/i.test(url)) {
     return { mediaUrl: url, isVideo: false };
   }
 
-  const response = await fetch(url);
+  const response = await fetch(
+    url,
+    useTimeout && typeof AbortSignal.timeout === 'function'
+      ? { signal: AbortSignal.timeout(10000) }
+      : undefined
+  );
 
   if (!response.ok) {
     throw new Error(`Failed to load claim media: ${response.status}`);
   }
 
-  const contentType = response.headers.get('content-type') ?? '';
+  const contentType = response.headers.get('content-type')?.toLowerCase() ?? '';
+  if (useTimeout && contentType.includes('text/html')) return null;
 
   if (contentType.startsWith('video/') || VIDEO_EXTENSIONS.test(url)) {
     return { mediaUrl: url, isVideo: true };
@@ -76,10 +130,10 @@ function resolveClaimMedia(url: string) {
   let pending = resolvedMedia.get(url);
 
   if (!pending) {
-    pending = sniffClaimMedia(url).then(
+    pending = loadClaimMedia(url).then(
       (media) => {
         resolvedMedia.delete(url);
-        settledMedia.set(url, media);
+        if (media) settledMedia.set(url, media);
         return media;
       },
       () => {
@@ -103,20 +157,30 @@ export function useClaimMedia(url: string | null | undefined, enabled = true) {
     settled?.mediaUrl ?? null
   );
 
+  const [fallbackUrl, setFallbackUrl] = useState(settled?.fallbackUrl);
   const [isVideo, setIsVideo] = useState(settled?.isVideo ?? false);
 
   const [isLoading, setIsLoading] = useState(settled === undefined);
 
-  const [mediaError, setMediaError] = useState(settled === null);
+  const [mediaError, setFailed] = useState(settled === null);
+
+  const setMediaError = useCallback((failed: boolean) => {
+    if (failed && fallbackUrl && mediaUrl !== fallbackUrl) {
+      setMediaUrl(fallbackUrl);
+      return;
+    }
+    setFailed(failed);
+  }, [fallbackUrl, mediaUrl]);
 
   useEffect(() => {
     const normalizedUrl = typeof url === 'string' ? url.trim() : '';
 
     const apply = (media: ResolvedClaimMedia) => {
       setMediaUrl(media?.mediaUrl ?? null);
+      setFallbackUrl(media?.fallbackUrl);
       setIsVideo(media?.isVideo ?? false);
       setIsLoading(false);
-      setMediaError(!media);
+      setFailed(!media);
     };
 
     /*
@@ -140,7 +204,8 @@ export function useClaimMedia(url: string | null | undefined, enabled = true) {
     setMediaUrl(null);
     setIsVideo(false);
     setIsLoading(true);
-    setMediaError(false);
+    setFallbackUrl(undefined);
+    setFailed(false);
 
     /*
      * Allows callers to defer
