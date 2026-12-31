@@ -136,7 +136,7 @@ export default function ClaimSuccessModal({
       onClick={onClose}
     >
       <div
-        className='relative w-[calc(100vw-2rem)] sm:w-[520px] max-w-[520px] bg-poidhBlue/90 dark:bg-[#132b47] rounded-xl p-6 border border-[#D1ECFF]'
+        className='relative max-h-[90dvh] overflow-y-auto w-[calc(100vw-2rem)] sm:w-[520px] max-w-[520px] bg-poidhBlue/90 dark:bg-[#132b47] rounded-xl p-6 border border-[#D1ECFF]'
         onClick={(e) => e.stopPropagation()}
       >
         <button
@@ -194,6 +194,14 @@ export default function ClaimSuccessModal({
         </p>
 
         <div className='mt-4 flex flex-col gap-3'>
+          {claimId !== null && (
+            <a
+              className='text-center text-white underline'
+              href={`/${chain.slug}/bounty/${bountyId}?claim=${claimId}`}
+            >
+              view claim #{claimId}
+            </a>
+          )}
           <div className='flex gap-3 relative items-start'>
             <button
               ref={shareBtnRef}
@@ -248,3 +256,4 @@ export default function ClaimSuccessModal({
     </div>
   );
 }
+
