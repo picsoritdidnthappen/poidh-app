@@ -17,6 +17,9 @@ import { WALLET_COOKIE_NAME } from '@/utils/walletCookieName';
 import ExternalLinkGate from '@/components/global/ExternalLinkGate';
 import ChristmasSnow from '@/components/global/ChristmasSnow';
 
+// Set to true to restore the Christmas default, toggle option and snow.
+const CHRISTMAS_ENABLED = false;
+
 const APP_URL = process.env.NEXT_PUBLIC_URL || 'https://poidh.xyz';
 const APP_NAME = 'poidh';
 const APP_DESCRIPTION =
@@ -113,12 +116,14 @@ export default function RootLayout({
         <script
           dangerouslySetInnerHTML={{
             __html: `(function(){
+              var christmasEnabled = ${CHRISTMAS_ENABLED};
               var t;
               try {
                 t = localStorage.getItem('theme');
               } catch(e) {}
-              if(t !== 'light' && t !== 'dark' && t !== 'cyber' && t !== 'christmas') {
-                t = 'christmas';
+              if(t !== 'light' && t !== 'dark' && t !== 'cyber' && !(christmasEnabled && t === 'christmas')) {
+                t = christmasEnabled ? 'christmas' :
+                  window.matchMedia?.('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
               }
               document.documentElement.classList.toggle('dark', t !== 'light');
               document.documentElement.classList.toggle('cyber', t === 'cyber');
@@ -128,7 +133,7 @@ export default function RootLayout({
         />
       </head>
       <body className='bg-blue-300 text-white'>
-        <ThemeProvider>
+        <ThemeProvider christmasEnabled={CHRISTMAS_ENABLED}>
           <TRPCProvider>
             <WalletProvider walletCookie={walletCookie}>
               <LoadingLayout>
@@ -143,7 +148,7 @@ export default function RootLayout({
         <Analytics />
         <ExternalLinkGate />
         <KonamiCamera />
-        <ChristmasSnow />
+        {CHRISTMAS_ENABLED && <ChristmasSnow />}
       </body>
     </html>
   );

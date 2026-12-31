@@ -18,15 +18,23 @@ function applyTheme(theme: Theme) {
 
 interface ThemeContextType {
   theme: Theme;
+  nextTheme: Theme;
   toggleTheme: () => void;
 }
 
 const ThemeContext = createContext<ThemeContextType>({
   theme: 'light',
+  nextTheme: 'dark',
   toggleTheme: () => undefined,
 });
 
-export function ThemeProvider({ children }: { children: ReactNode }) {
+export function ThemeProvider({
+  children,
+  christmasEnabled = false,
+}: {
+  children: ReactNode;
+  christmasEnabled?: boolean;
+}) {
   const [theme, setTheme] = useState<Theme>('light');
 
   useEffect(() => {
@@ -42,34 +50,39 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       stored === 'light' ||
       stored === 'dark' ||
       stored === 'cyber' ||
-      stored === 'christmas'
+      (christmasEnabled && stored === 'christmas')
         ? stored
-        : 'christmas';
+        : christmasEnabled
+          ? 'christmas'
+          : window.matchMedia?.('(prefers-color-scheme: dark)').matches
+            ? 'dark'
+            : 'light';
 
     setTheme(initial);
     applyTheme(initial);
-  }, []);
+  }, [christmasEnabled]);
+
+  const nextTheme: Theme =
+    theme === 'light'
+      ? 'dark'
+      : theme === 'dark'
+        ? 'cyber'
+        : theme === 'cyber' && christmasEnabled
+          ? 'christmas'
+          : 'light';
 
   const toggleTheme = () => {
-    const next: Theme =
-      theme === 'light'
-        ? 'dark'
-        : theme === 'dark'
-          ? 'cyber'
-          : theme === 'cyber'
-            ? 'christmas'
-            : 'light';
-    applyTheme(next);
-    setTheme(next);
+    applyTheme(nextTheme);
+    setTheme(nextTheme);
     try {
-      localStorage.setItem('theme', next);
+      localStorage.setItem('theme', nextTheme);
     } catch {
       // Keep the selected theme for this session when storage is unavailable.
     }
   };
 
   return (
-    <ThemeContext.Provider value={{ theme, toggleTheme }}>
+    <ThemeContext.Provider value={{ theme, nextTheme, toggleTheme }}>
       {children}
     </ThemeContext.Provider>
   );
