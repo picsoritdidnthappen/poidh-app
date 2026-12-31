@@ -27,6 +27,7 @@ type SuccessPayload = {
   claimImage: string;
   claimTitle: string;
   claimId: number;
+  issuer: string;
 };
 
 export default function FormClaim({
@@ -130,9 +131,10 @@ export default function FormClaim({
   }, [file]);
 
   const createClaimMutations = useMutation({
+    retry: false,
     mutationFn: async () => {
       await prepareWallet(chain.id);
-      const { contractAddress } = await validatePoidhTx(chain);
+      const { address, contractAddress } = await validatePoidhTx(chain);
 
       setLoading({ isLoading: true, status: 'Uploading metadata...' });
       const metadata = buildMetadata(imageURI, title, description);
@@ -151,57 +153,101 @@ export default function FormClaim({
       });
 
       setLoading({ isLoading: true, status: 'Waiting for receipt...' });
-      const receipt = await chain.provider.waitForTransactionReceipt({
-        hash: tx,
-      });
+      const receipt = await chain.provider
+        .waitForTransactionReceipt({ hash: tx })
+        .catch(() => null);
 
+      const explorer = chain.explorer + (receipt?.transactionHash ?? tx);
+      if (!receipt) {
+        return { state: 'unverified' as const, explorer };
+      }
+      if (receipt.status !== 'success') {
+        throw new Error('The transaction reverted onchain.');
+      }
+
+      // Smart wallet receipts can also contain events for other calls.
       const log = receipt.logs
-        .map((log) => {
+        .filter(
+          (entry) => entry.address.toLowerCase() === contractAddress.toLowerCase()
+        )
+        .map((entry) => {
           try {
             return decodeEventLog({
               abi,
-              data: log.data,
-              topics: log.topics,
+              data: entry.data,
+              topics: entry.topics,
             });
-          } catch (e) {
+          } catch {
             return null;
           }
         })
-        .find((log) => log?.eventName === 'ClaimCreated');
+        .find(
+          (event) =>
+            event?.eventName === 'ClaimCreated' &&
+            event.args.bountyId === BigInt(onChainBountyId) &&
+            event.args.issuer.toLowerCase() === address.toLowerCase() &&
+            event.args.imageUri === uri
+        );
 
-      if (!log) {
-        throw new Error('No logs found');
+      if (log?.eventName !== 'ClaimCreated') {
+        return { state: 'unverified' as const, explorer };
       }
 
-      if (log.eventName !== 'ClaimCreated') {
-        throw new Error('Invalid event: ' + log.eventName);
-      }
-
-      const claimId = log.args.id.toString();
-
-      for (let i = 0; i < 60; i++) {
-        setLoading({ isLoading: true, status: `Indexing ${i}s...` });
-        const claim = await trpcClient.claims.findCreatedByTransaction.query({
-          txHash: receipt.transactionHash,
-          chainId: chain.id,
-          bountyId,
-          onChainId: Number(claimId),
-        });
+      // Only retry the index read. A confirmed claim is never a failed write.
+      const onChainId = Number(log.args.id);
+      setLoading({
+        isLoading: true,
+        status: 'Claim confirmed onchain. Waiting for poidh to list it…',
+      });
+      // Read at 0, 1, 3, 6 and 10 seconds, then every 5 seconds up to 60.
+      for (let i = 0; i < 15; i++) {
+        if (i > 0) {
+          await new Promise((resolve) =>
+            setTimeout(resolve, Math.min(i, 5) * 1_000)
+          );
+        }
+        const claim = await trpcClient.claims.findCreatedByTransaction
+          .query({
+            txHash: receipt.transactionHash,
+            chainId: chain.id,
+            bountyId,
+            onChainId,
+          })
+          .catch(() => null);
 
         if (claim) {
-          return claim.id;
+          return { state: 'listed' as const, claimId: claim.id, issuer: address };
         }
-        await new Promise((resolve) => setTimeout(resolve, 1_000));
       }
 
-      throw new Error('Failed to index claim');
+      return { state: 'indexing' as const, explorer, onChainId };
     },
-    onSuccess: (indexedClaimId) => {
+    onSuccess: (result) => {
       setLoading({ isLoading: false });
+      if (result.state !== 'listed') {
+        toast.info(
+          <div>
+            {result.state === 'indexing'
+              ? `Claim confirmed onchain (ID ${result.onChainId}). Check your profile later. No need to submit again.`
+              : 'We could not verify the claim yet. Check the transaction before submitting again.'}
+            <a
+              className='block mt-2 underline'
+              href={result.explorer}
+              target='_blank'
+              rel='noopener noreferrer'
+            >
+              view transaction
+            </a>
+          </div>,
+          { autoClose: false, closeOnClick: false }
+        );
+        return;
+      }
       setSuccessPayload({
         claimImage: imageURI,
         claimTitle: title,
-        claimId: indexedClaimId,
+        claimId: result.claimId,
+        issuer: result.issuer,
       });
       toast.success('Claim created successfully');
       setShowSuccess(true);
@@ -248,7 +294,7 @@ export default function FormClaim({
         claimTitle={successPayload?.claimTitle ?? ''}
         claimId={successPayload?.claimId ?? null}
         bountyId={bountyId}
-        claimIssuer={account.address!}
+        claimIssuer={successPayload?.issuer ?? account.address ?? ''}
       />
       <Dialog
         open={open}
@@ -527,3 +573,6 @@ export default function FormClaim({
     </>
   );
 }
+
+
+
