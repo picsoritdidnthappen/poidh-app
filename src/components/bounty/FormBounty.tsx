@@ -32,6 +32,7 @@ import { ETH_MIN_AMOUNT } from '@/utils/constants';
 import MarkdownContent from '@/components/global/MarkdownContent';
 import { useSession } from '@/components/auth/SessionProvider';
 import { SignInCancelledError } from '@/utils/sessionClient';
+import BountyFunding from './BountyFunding';
 import { getSenderKind } from '@/mcp/transactions';
 
 const SMART_WALLET_ERROR =
@@ -172,7 +173,12 @@ const FormBounty = forwardRef<FormBountyHandle, FormBountyProps>(
   const canConnect = allowWalletConnection && !!openConnectModal;
   const createButtonDisabled =
     isPoidhSmartWallet || (account.isDisconnected && !canConnect);
-  const { data: balance } = useBalance({
+  const {
+    data: balance,
+    refetch: refreshBalance,
+    isError,
+    isFetching,
+  } = useBalance({
     address: account.address,
     chainId: currentChain.id,
   });
@@ -990,6 +996,25 @@ const FormBounty = forwardRef<FormBountyHandle, FormBountyProps>(
                       </p>
                     )}
                   </div>
+                  {!draftOnly &&
+                    !createButtonDisabled &&
+                    !createBountyMutations.isPending &&
+                    account.isConnected &&
+                    account.address &&
+                    account.chainId === currentChain.id &&
+                    currentChain.slug !== 'degen' &&
+                    balance?.symbol === 'ETH' &&
+                    !isError &&
+                    !isFetching && (
+                      <BountyFunding
+                        key={[account.address, currentChain.id, amount, balance.value].join('-')}
+                        network={currentChain.slug}
+                        address={account.address}
+                        amount={amount}
+                        balance={balance.value}
+                        onRefresh={() => void refreshBalance()}
+                      />
+                    )}
 
                   <div
                     className={`flex w-full items-center gap-2 text-xs mt-2 ${
