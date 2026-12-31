@@ -230,6 +230,51 @@ function supportedMime(bytes: Buffer): string | null {
   return null;
 }
 
+// Public IPFS gateways sometimes serve a browser interstitial or redirect.
+// Retry only known public IPFS paths. Keep the original byte and time budgets.
+async function fetchClaimAsset(
+  target: string,
+  maxBytes: number,
+  context: string,
+  signal: AbortSignal,
+  allowMetadata: boolean
+): Promise<BoundedImageResponse | null> {
+  const url = new URL(target);
+  const match = url.pathname.match(
+    /^\/ipfs\/(?:Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{20,})(?:\/.*)?$/
+  );
+  if (!match || !['ipfs.io', 'www.ipfs.io', 'gateway.pinata.cloud'].includes(url.hostname)) {
+    return fetchBounded(target, maxBytes, context, signal);
+  }
+
+  // No query strings, credentials, or request headers go to another gateway.
+  const candidates = Array.from(new Set([
+    'https://' + OWN_UPLOAD_HOST + url.pathname,
+    'https://gateway.pinata.cloud' + url.pathname,
+    target,
+  ]));
+  // Share the caller's deadline across metadata and media. Reserve time
+  // for another provider when the dedicated gateway is unresponsive.
+  for (const candidate of candidates) {
+    if (signal.aborted) return null;
+    const attempt = candidate === target
+      ? signal
+      : AbortSignal.any([signal, AbortSignal.timeout(850)]);
+    const result = await fetchBounded(candidate, maxBytes, context, attempt);
+    if (!result) continue;
+    if (supportedMime(result.bytes)) return result;
+    if (allowMetadata && result.bytes.length <= MAX_JSON_BYTES) {
+      try {
+        const data = JSON.parse(result.bytes.toString('utf8'));
+        if (typeof data?.image === 'string' && data.image.trim()) return result;
+      } catch {
+        // HTML responses can have a successful HTTP status.
+      }
+    }
+  }
+  return null;
+}
+
 export async function resolveImage(rawUri: string, context: string, isClaimArtwork = false, signal = AbortSignal.timeout(2500)): Promise<{ src: string; mime: string; bytes: Buffer } | null> {
   const url = publicHttpsUrl(rawUri);
   if (!url) {
@@ -242,7 +287,9 @@ export async function resolveImage(rawUri: string, context: string, isClaimArtwo
     console.warn('Claim OG media rejected', { context, reason, ...details });
 
   try {
-    let response = await fetchBounded(url, byteLimit(url), context, signal);
+    let response = isClaimArtwork
+      ? await fetchClaimAsset(url, byteLimit(url), context, signal, true)
+      : await fetchBounded(url, byteLimit(url), context, signal);
     if (!response) return null;
 
     let mime = supportedMime(response.bytes);
@@ -255,7 +302,9 @@ export async function resolveImage(rawUri: string, context: string, isClaimArtwo
         }
         const nestedUrl = publicHttpsUrl(json.image, url);
         if (!nestedUrl) { warn('unsafe metadata image URL'); return null; }
-        response = await fetchBounded(nestedUrl, byteLimit(nestedUrl), context + ':metadata-image', signal);
+        response = isClaimArtwork
+          ? await fetchClaimAsset(nestedUrl, byteLimit(nestedUrl), context + ':metadata-image', signal, false)
+          : await fetchBounded(nestedUrl, byteLimit(nestedUrl), context + ':metadata-image', signal);
         if (!response) return null;
         mime = supportedMime(response.bytes);
       } catch {
