@@ -602,7 +602,7 @@ export default function AnalyticsDashboard() {
           </div>
           <div className='flex flex-wrap gap-2 items-center'>
             {(['7d', '30d', '90d', 'all', 'custom'] as const).map((item) => <button key={item} onClick={() => { setRange(item); setSelected(null); }}
-              aria-pressed={range === item} className={`${BUTTON} ${range === item ? 'bg-poidhRed border-poidhRed' : 'bg-black/10 border-white/25 hover:bg-white/15'}`}>{item === 'all' ? 'since jan 1' : item}</button>)}
+              aria-pressed={range === item} className={`${BUTTON} ${range === item ? 'bg-poidhRed border-poidhRed' : 'bg-black/10 border-white/25 hover:bg-white/15'}`}>{item === 'all' ? 'max' : item}</button>)}
           </div>
           {range === 'custom' && <div className='flex flex-wrap gap-3 items-center text-sm'>
             <label className='flex items-center gap-2'>from <input aria-label='From date' type='date' min='2026-01-01' max={summary.throughDate} value={customFrom} onChange={(e) => { setCustomFrom(e.target.value); setSelected(null); }} className='rounded-lg border border-white/30 bg-[#173e66] px-2 py-1'/></label>
