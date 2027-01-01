@@ -230,6 +230,31 @@ function supportedMime(bytes: Buffer): string | null {
   return null;
 }
 
+// Arweave's sandbox label is the unpadded base32 transaction ID.
+// Build the fixed destination locally so arbitrary redirects stay disabled.
+function arweaveSandbox(url: URL): string | null {
+  if (url.origin !== 'https://arweave.net' || url.search ||
+      !/^\/[A-Za-z0-9_-]{43}$/.test(url.pathname)) return null;
+  const id = url.pathname.slice(1);
+  const bytes = Buffer.from(id, 'base64url');
+  if (bytes.toString('base64url') !== id) return null;
+
+  const alphabet = 'abcdefghijklmnopqrstuvwxyz234567';
+  let label = '';
+  let bits = 0;
+  let value = 0;
+  for (const byte of bytes) {
+    value = (value << 8) | byte;
+    bits += 8;
+    while (bits >= 5) {
+      bits -= 5;
+      label += alphabet[(value >>> bits) & 31];
+    }
+  }
+  if (bits) label += alphabet[(value << (5 - bits)) & 31];
+  return 'https://' + label + '.arweave.net/' + id;
+}
+
 // Public IPFS gateways sometimes serve a browser interstitial or redirect.
 // Retry only known public IPFS paths. Keep the original byte and time budgets.
 async function fetchClaimAsset(
@@ -240,6 +265,12 @@ async function fetchClaimAsset(
   allowMetadata: boolean
 ): Promise<BoundedImageResponse | null> {
   const url = new URL(target);
+  const sandbox = arweaveSandbox(url);
+  if (sandbox) {
+    const result = await fetchBounded(sandbox, maxBytes, context, signal);
+    if (result || signal.aborted) return result;
+    return fetchBounded(target, maxBytes, context, signal);
+  }
   const match = url.pathname.match(
     /^\/ipfs\/(?:Qm[1-9A-HJ-NP-Za-km-z]{44}|b[a-z2-7]{20,})(?:\/.*)?$/
   );
@@ -344,7 +375,7 @@ export async function loadProfiles(addresses: string[], context: string) {
   const unique = [...new Set(addresses.map(address => address.toLowerCase()))];
   const profiles = new Map<string, ClaimPreviewContributor>();
   if (!unique.length) return profiles;
-  const signal = AbortSignal.timeout(800);
+  const signal = AbortSignal.timeout(1800);
   const lookup = async (method: string, input: object) => {
     const params = encodeURIComponent(JSON.stringify({ json: input }));
     const response = await fetch(APP_URL + '/api/trpc/' + method + '?input=' + params,
