@@ -375,7 +375,7 @@ export async function loadProfiles(addresses: string[], context: string) {
   const unique = [...new Set(addresses.map(address => address.toLowerCase()))];
   const profiles = new Map<string, ClaimPreviewContributor>();
   if (!unique.length) return profiles;
-  const signal = AbortSignal.timeout(800);
+  const signal = AbortSignal.timeout(1800);
   const lookup = async (method: string, input: object) => {
     const params = encodeURIComponent(JSON.stringify({ json: input }));
     const response = await fetch(APP_URL + '/api/trpc/' + method + '?input=' + params,
