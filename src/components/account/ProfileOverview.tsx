@@ -1,6 +1,6 @@
 'use client';
 
-import { useId, useState } from 'react';
+import { useState } from 'react';
 import Link from 'next/link';
 import { formatAmountShort } from '@/utils/utils';
 import { getProfileAchievements, type ProfileAchievement } from './profileAchievements';
@@ -35,91 +35,118 @@ function formatEth(value: number) {
   return Number(value.toFixed(3)).toString();
 }
 
-// Pixel-art glyphs are inline SVG paths: no image requests or icon packages.
-const glyphs: Record<ProfileAchievement['icon'], string> = {
-  coin: 'M5 3h6v1h2v2h1v5h-1v2h-2v1H5v-1H3v-2H2V6h1V4h2z M7 5v6h2V5z',
-  flag: 'M3 2h2v1h9v7H5v4H3z',
-  gem: 'M4 3h8v2h2v3l-6 6-6-6V5h2z M5 5L4 7h8l-1-2z',
-  crown: 'M2 4h2v2h3V2h2v4h3V4h2v8H2z M3 13h10v1H3z',
-  target: 'M5 2h6v2h3v3h-2V5H4v7h8v-2h2v3h-3v1H5v-1H2V4h3z M6 6h4v4H6z M10 3h2v2h-2z',
-  sword: 'M12 2h2v4l-6 6-2-2z M3 8l5 5-2 2-2-2-2 2-2-2 2-2-1-1z',
-  trophy: 'M4 2h8v2h3v5h-2v2h-4v2h3v2H4v-2h3v-2H3V9H1V4h3z M3 6v2h1V6z M12 6v2h1V6z',
-  bolt: 'M8 1h5L9 6h4L5 15l2-6H3z',
-  magnet: 'M2 2h4v3H2z M10 2h4v3h-4z M2 6h4v5h4V6h4v6h-2v2H4v-2H2z',
-  speaker: 'M1 5h5V4h2V3h2V2h2v11h-2v-1H8v-1H6v-1H5v4H3v-4H1z M13 5h1v1h1v3h-1v1h-1z',
-  rain: 'M1 5h2V3h2V2h5v2h3v1h2v4H1z M3 10h2v3H3z M7 11h2v4H7z M11 10h2v3h-2z',
-  people: 'M3 2h4v4H3z M9 2h4v4H9z M2 7h6v1h2V7h4v2h1v5H9v-2H7v2H1V9h1z',
+// Each achievement has its own 32-unit silhouette. The second path adds
+// a colour accent, and the third cuts details back into the enamel.
+const badgeMarks: Record<string, readonly [string, string?, string?]> = {
+  funder: [
+    'M10 3H22V5H26V9H29V23H26V27H22V29H10V27H6V23H3V9H6V5H10Z',
+    'M10 6H22V8H25V12H27V20H25V24H22V26H10V24H7V20H5V12H7V8H10Z',
+    'M16 7L22 16L16 19L10 16ZM10 18L16 21L22 18L16 25Z',
+  ],
+  creator: [
+    'M5 3H9V27H14V30H2V27H5Z',
+    'M10 5H20V7H30L26 13L30 19H19V17H10Z',
+  ],
+  patron: [
+    'M16 1L27 16L16 31L5 16Z',
+    'M16 5V18L8 15ZM16 21L24 18L16 28Z',
+    'M6 14L16 18L26 14V17L16 21L6 17Z',
+  ],
+  benefactor: [
+    'M7 6H25L31 14L16 30L1 14Z',
+    'M10 15H22L16 28Z',
+    'M1 12H31V15H1ZM7 13L12 5H15L10 14ZM25 13L20 5H17L22 14ZM7 14H10L17 30H14ZM25 14H22L15 30H18Z',
+  ],
+  whale: [
+    'M1 16H3V13H6V11H17V13H20V17H23V19H26V15H24V13H22V8H25V10H27V8H31V13H29V16H28V22H25V25H21V27H7V25H4V23H1Z',
+    'M9 9V6H6V3H10V5H12V9ZM14 8V4H16V2H20V5H17V8ZM4 23H14V21H18V24H15V25H7V24H4Z',
+    'M6 15H9V18H6ZM1 20H9V22H1Z',
+  ],
+  'bounty-machine': [
+    'M13 1H19V5H23L26 2L30 6L27 10V13H31V19H27V22L30 26L26 30L22 27H19V31H13V27H10L6 30L2 26L5 22V19H1V13H5V10L2 6L6 2L10 5H13Z',
+    'M12 6H20V8H24V12H26V20H24V24H20V26H12V24H8V20H6V12H8V8H12Z',
+    'M16 7H21L17 14H23L11 26L14 18H9Z',
+  ],
+  backer: [
+    'M1 19H6V28H1ZM8 19H11V17H17V19H21V22H15V24H22L29 17H31V21L23 29H12V27H8Z',
+    'M8 4H10V2H15V4H17V2H22V4H24V8L16 16L8 8Z',
+  ],
+  crowdfunder: [
+    'M16 3a5 5 0 1 1 0 10a5 5 0 1 1 0-10ZM12 15H20V17H23V29H9V17H12ZM5 10a4 4 0 1 1 0 8a4 4 0 1 1 0-8ZM27 10a4 4 0 1 1 0 8a4 4 0 1 1 0-8ZM1 23H3V21H7V28H1ZM25 21H29V23H31V28H25Z',
+    'M11 20H12V19H15V21H17V19H20V20H21V23L16 28L11 23Z',
+  ],
+  'super-backer': [
+    'M5 14a4 4 0 1 1 0 8a4 4 0 1 1 0-8ZM27 14a4 4 0 1 1 0 8a4 4 0 1 1 0-8ZM2 30V26H4V25H8L13 20V17H15V22L10 27V30ZM30 30V26H28V25H24L19 20V17H17V22L22 27V30Z',
+    'M7 4H9V2H14V4H18V2H23V4H25V8L16 17L7 8Z',
+  ],
+  organizer: [
+    'M3 7H10V20H12V23H20V20H22V7H29V22H27V26H23V29H9V26H5V22H3Z',
+    'M3 5H10V12H3ZM22 5H29V12H22ZM16 1L20 2L17 7H21L13 16L15 10H12Z',
+    'M3 12H10V14H3ZM22 12H29V14H22Z',
+  ],
+  mobilizer: [
+    'M2 12H11L23 5V25L11 20H2ZM6 21H11L14 29H8Z',
+    'M25 7L29 3L31 5L27 9ZM26 13H32V16H26ZM25 22L27 20L31 24L29 26Z',
+    'M10 11H12V21H10Z',
+  ],
+  rainmaker: [
+    'M2 12H5V8H9V5H12V3H20V5H23V9H28V12H30V18H2Z',
+    'M7 19L10 24V26H4V24ZM16 21L19 27V30H13V27ZM25 19L28 24V26H22V24Z',
+  ],
+  hunter: [
+    'M9 5H20V8H23V11H27V23H24V26H20V29H9V26H5V23H2V11H5V8H9Z',
+    'M13 15L23 5V2H27V5H31V9H27L16 20H12V15Z',
+    'M9 9H20V12H23V22H20V25H9V22H6V12H9Z',
+  ],
+  'seasoned-hunter': [
+    'M8 20L24 4L30 3L29 10L13 25ZM1 28L8 21L12 25L5 32Z',
+    'M3 17L6 14L19 27L16 30ZM14 17L27 5L16 19Z',
+  ],
+  'legendary-hunter': [
+    'M7 4H25V7H31V16H28V19H23L19 22H18V26H24V29H8V26H14V22H13L9 19H4V16H1V7H7Z',
+    'M7 4H25V7H7ZM9 27H23V29H9Z',
+    'M4 10H7V16H5V14H4ZM25 10H28V14H27V16H25ZM16 8L18 12H22L19 15L20 19L16 17L12 19L13 15L10 12H14Z',
+  ],
 };
 
-// Keep the pixel-art silhouette, but give unlocked medals a metallic finish.
-const medalPalettes: Record<string, { light: string; mid: string; dark: string; face: string; shade: string }> = {
-  '#dca775': { light: '#fff0c9', mid: '#ffab63', dark: '#b85421', face: '#873d25', shade: '#35182a' },
-  '#c5d6ed': { light: '#ffffff', mid: '#c4dfff', dark: '#6689cd', face: '#435c92', shade: '#172045' },
-  '#f7cd63': { light: '#ffffce', mid: '#ffd445', dark: '#cf7910', face: '#93501a', shade: '#421b21' },
-  '#85dce9': { light: '#f2ffff', mid: '#7efaff', dark: '#199acf', face: '#146e98', shade: '#132654' },
+const rimColors: Record<string, readonly [string, string, string]> = {
+  '#dca775': ['#ffe1b6', '#f49a59', '#a64a27'],
+  '#c5d6ed': ['#f3f9ff', '#b5d2ff', '#6684bc'],
+  '#f7cd63': ['#fff4b1', '#ffcf45', '#b87511'],
+  '#85dce9': ['#dcffff', '#54e5f7', '#168baa'],
 };
 
 function BadgeArt({ badge }: { badge: ProfileAchievement }) {
-  // A badge may appear several times on the same page. Unique SVG IDs keep
-  // its gradients independent in the shelf, collection and details panel.
-  const uid = useId().replace(/[^a-zA-Z0-9_-]/g, '');
-  const rimId = `medal-rim-${uid}`;
-  const faceId = `medal-face-${uid}`;
-  const glyphId = `medal-glyph-${uid}`;
-  const palette = medalPalettes[badge.color] ?? medalPalettes['#dca775'];
-  const outer = 'M13 2h14v3h6v4h4v24h-4v4h-6v4H13v-4H7v-4H3V9h4V5h6z';
-  const inner = 'M14 7h12v3h6v22h-6v4H14v-4H8V10h6z';
+  const [body, detail, cut] = badgeMarks[badge.id] ?? badgeMarks.funder;
+  const [shine, rim, shade] = rimColors[badge.color] ?? rimColors['#dca775'];
+  const face = '#0b203a';
+  const accent = badge.category === 'crowdfunding' ? '#ff7060' :
+    badge.category === 'organizing' || badge.id === 'hunter' ? '#62dfed' : rim;
+  const frame = 'M15 2H33V5H39V9H43V14H46V38H43V43H39V47H33V50H15V47H9V43H5V38H2V14H5V9H9V5H15Z';
+  const inset = 'M17 7H31V10H36V13H39V17H41V35H39V39H36V42H31V45H17V42H12V39H9V35H7V17H9V13H12V10H17Z';
 
   return (
     <svg
       aria-hidden='true'
-      viewBox='-2 -2 44 48'
-      className={`h-12 w-11 shrink-0 overflow-visible sm:h-14 sm:w-[52px] ${badge.unlocked ? 'motion-safe:transition-transform duration-200 motion-safe:group-hover:-translate-y-1 motion-safe:group-hover:scale-105 motion-safe:group-focus-visible:-translate-y-1' : 'opacity-[.38]'}`}
-      style={badge.unlocked ? { filter: `drop-shadow(0 2px 1px rgba(0,0,0,.45)) drop-shadow(0 0 6px ${palette.mid}75)` } : undefined}
-      shapeRendering='crispEdges'
+      viewBox='0 0 48 52'
+      className={`h-12 w-11 shrink-0 overflow-visible sm:h-14 sm:w-[52px] ${badge.unlocked ? 'motion-safe:transition-transform duration-200 motion-safe:group-hover:-translate-y-1 motion-safe:group-hover:scale-105 motion-safe:group-focus-visible:-translate-y-1' : 'opacity-[.45]'}`}
     >
       {badge.unlocked ? (
-        <>
-          <defs>
-            <linearGradient id={rimId} x1='0%' y1='0%' x2='100%' y2='100%'>
-              <stop offset='0%' stopColor={palette.light} />
-              <stop offset='26%' stopColor={palette.mid} />
-              <stop offset='36%' stopColor={palette.light} />
-              <stop offset='49%' stopColor={palette.mid} />
-              <stop offset='63%' stopColor={palette.dark} />
-              <stop offset='84%' stopColor={palette.light} />
-              <stop offset='100%' stopColor={palette.mid} />
-            </linearGradient>
-            <linearGradient id={faceId} x1='0%' y1='0%' x2='0%' y2='100%'>
-              <stop offset='0%' stopColor={palette.face} />
-              <stop offset='100%' stopColor={palette.shade} />
-            </linearGradient>
-            <linearGradient id={glyphId} x1='0%' y1='0%' x2='0%' y2='100%'>
-              <stop offset='0%' stopColor={palette.light} />
-              <stop offset='100%' stopColor={palette.mid} />
-            </linearGradient>
-          </defs>
-          <path d={outer} fill={palette.shade} stroke={palette.shade} strokeWidth='2' transform='translate(0 1)' />
-          <path d={outer} fill={`url(#${rimId})`} stroke={palette.dark} strokeWidth='1' />
-          <path d={inner} fill={`url(#${faceId})`} stroke={palette.dark} strokeWidth='1' />
-          <path d='M13 3h14v2H13z M8 6h5v2H8z M4 10h2v15H4z' fill={palette.light} opacity='.85' />
-          <path d='M34 23h2v9h-4v4h-6v3H14v-2h12v-3h6v-4h2z' fill={palette.shade} opacity='.55' />
-          <path d='M11 12h2v2h-2z M27 29h2v2h-2z' fill={palette.light} opacity='.45' />
-          <g transform='translate(8 10) scale(1.5)'>
-            <path d={glyphs[badge.icon]} transform='translate(0 1)' fill={palette.shade} fillRule='evenodd' />
-            <path d={glyphs[badge.icon]} fill={`url(#${glyphId})`} fillRule='evenodd' />
-          </g>
-          <path d='M16 35h8v1h-8z' fill={palette.light} opacity='.8' />
-        </>
+        <g shapeRendering='crispEdges'>
+          <path d={frame} stroke='#09182d' strokeWidth='2' fill={shade} />
+          <path fill={rim} d='M15 2H33V5H39V9H43V14H46V36H41V41H37V45H31V48H15V45H9V41H5V36H2V14H5V9H9V5H15Z' />
+          <path fill={shine} d='M15 2H33V5H15V8H9V12H5V9H9V5H15ZM2 14H5V34H2ZM39 9H43V14H39ZM15 45H31V47H15Z' />
+          <path d={inset} stroke={shade} strokeWidth='2' fill={face} />
+        </g>
       ) : (
-        <>
-          <path d={outer} fill='currentColor' fillOpacity='.06' stroke='currentColor' strokeWidth='1.5' />
-          <path d={inner} fill='none' stroke='currentColor' strokeOpacity='.35' />
-          <g transform='translate(8 10) scale(1.5)'>
-            <path d={glyphs[badge.icon]} fill='currentColor' fillRule='evenodd' />
-          </g>
-        </>
+        <path d={frame} fill={face} stroke='#b5c9df' strokeWidth='2' />
       )}
+      <g transform='translate(9 11) scale(.9375)' fill={badge.unlocked ? '#fff2d5' : '#b5c9df'}>
+        <path d={body} />
+        {cut && badge.id === 'hunter' && <path d={cut} fill={face} />}
+        {detail && <path d={detail} fill={badge.unlocked ? accent : '#b5c9df'} />}
+        {cut && badge.id !== 'hunter' && <path d={cut} fill={face} />}
+      </g>
     </svg>
   );
 }
