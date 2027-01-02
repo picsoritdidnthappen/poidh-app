@@ -4,6 +4,7 @@ import { useChainInfo } from '@/hooks/useChainInfo';
 import { Currency } from '@/utils/types';
 import { useAccount } from 'wagmi';
 import { useState, useRef, useEffect } from 'react';
+import { createPortal } from 'react-dom';
 import { TwitterXIcon } from '@/components/global/Icons';
 import {
   getDisplayUsername,
@@ -119,9 +120,10 @@ export default function JoinBountySuccessModal({
     }, 1500);
   };
 
-  if (!open) return null;
+  if (!open || typeof document === 'undefined') return null;
 
-  return (
+  // Escape the bounty sidebar's stacking context, including the backdrop.
+  return createPortal(
     <div
       className='fixed inset-0 z-[1400] flex items-center justify-center p-4 bg-black/50'
       onClick={onClose}
@@ -239,7 +241,8 @@ export default function JoinBountySuccessModal({
           </div>
         </div>
       </div>
-    </div>
+    </div>,
+    document.body
   );
 }
 
